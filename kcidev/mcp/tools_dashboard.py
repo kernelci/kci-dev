@@ -10,8 +10,10 @@ from kcidev.libs.filters import StatusFilter
 from kcidev.mcp.errors import tool_errors
 from kcidev.mcp.offload import tool_offload
 from kcidev.mcp.validation import (
+    check_hardware_args,
     check_page_args,
     check_page_bounds,
+    check_tree_report_args,
     checked_days,
     checked_status,
 )
@@ -111,6 +113,40 @@ def get_summary(
             if isinstance(counts, dict)
         },
     }
+
+
+@tool_errors
+def get_tree_report(
+    giturl: str,
+    branch: str,
+    origin: str = "maestro",
+    test_path: list[str] | None = None,
+    history_size: int = 10,
+    max_age_in_hours: int = 24,
+    min_age_in_hours: int = 0,
+):
+    """Get a tree's history-based regression report from the dashboard.
+
+    Returns the selected checkout, status summaries, build issues and
+    possible_regressions, fixed_regressions and unstable_tests with their
+    nested histories unchanged. Use list_trees to find giturl and branch.
+    test_path accepts dashboard path patterns such as 'boot' or 'ltp.%'.
+    history_size controls the history group size (2-100, default 10).
+    max_age_in_hours is 1-720 (default 24); min_age_in_hours must be
+    nonnegative and smaller than max_age_in_hours. These constrain the
+    dashboard query, not the total response size; narrow test_path for
+    large trees. API failures are tool errors, never empty reports.
+    """
+    check_tree_report_args(history_size, max_age_in_hours, min_age_in_hours)
+    return _current_client().get_tree_report(
+        origin,
+        branch,
+        giturl,
+        test_path=test_path,
+        history_size=history_size,
+        max_age_in_hours=max_age_in_hours,
+        min_age_in_hours=min_age_in_hours,
+    )
 
 
 @tool_errors
@@ -373,7 +409,8 @@ def list_labs(days: int = 7):
 def list_hardware(origin: str = "maestro"):
     """List hardware platforms with results over the last 7 days.
 
-    Returns platform names usable with get_hardware_summary.
+    Returns platform names usable with get_hardware_summary,
+    get_hardware_builds, get_hardware_boots and get_hardware_tests.
     """
     return _current_client().get_hardware_list(origin)
 
@@ -388,6 +425,78 @@ def get_hardware_summary(name: str, origin: str = "maestro"):
     X" in one call, without listing and filtering individual results.
     """
     return _current_client().get_hardware_summary(name, origin)
+
+
+@tool_errors
+def get_hardware_builds(
+    name: str,
+    origin: str = "maestro",
+    status: str | None = None,
+    lab: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+    fields: list[str] | None = None,
+):
+    """List builds associated with a hardware platform over the last 7 days.
+
+    Use list_hardware for names and get_build for individual build ids.
+    Filter by status ('pass', 'fail', 'inconclusive' or 'all') and lab
+    (misc.lab or misc.runtime). Returns a 'builds' page with total and
+    matched counts; an unmatched lab also returns labs_present. limit is
+    0-100 (default 20), offset is nonnegative, and fields selects entry
+    keys. Filters and pagination apply after fetching the hardware results.
+    """
+    check_hardware_args(name, status, limit, offset)
+    data = _current_client().get_hardware_builds(name, origin)
+    return _page(data, "builds", status, limit, offset, fields, lab)
+
+
+@tool_errors
+def get_hardware_boots(
+    name: str,
+    origin: str = "maestro",
+    status: str | None = None,
+    lab: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+    fields: list[str] | None = None,
+):
+    """List boot results for a hardware platform over the last 7 days.
+
+    Use list_hardware for names and get_test for individual boot ids.
+    Filter by status ('pass', 'fail', 'inconclusive' or 'all') and lab.
+    Returns a 'boots' page with total and matched counts; an unmatched
+    lab also returns labs_present. limit is 0-100 (default 20), offset
+    is nonnegative, and fields selects entry keys. Filters and pagination
+    apply after fetching the hardware results.
+    """
+    check_hardware_args(name, status, limit, offset)
+    data = _current_client().get_hardware_boots(name, origin)
+    return _page(data, "boots", status, limit, offset, fields, lab)
+
+
+@tool_errors
+def get_hardware_tests(
+    name: str,
+    origin: str = "maestro",
+    status: str | None = None,
+    lab: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+    fields: list[str] | None = None,
+):
+    """List test results for a hardware platform over the last 7 days.
+
+    Use list_hardware for names and get_test for individual test ids.
+    Filter by status ('pass', 'fail', 'inconclusive' or 'all') and lab.
+    Returns a 'tests' page with total and matched counts; an unmatched
+    lab also returns labs_present. limit is 0-100 (default 20), offset
+    is nonnegative, and fields selects entry keys. Filters and pagination
+    apply after fetching the hardware results.
+    """
+    check_hardware_args(name, status, limit, offset)
+    data = _current_client().get_hardware_tests(name, origin)
+    return _page(data, "tests", status, limit, offset, fields, lab)
 
 
 @tool_errors
@@ -519,6 +628,7 @@ def get_issue_tests(
 READ_ONLY_TOOLS = (
     list_trees,
     get_summary,
+    get_tree_report,
     compare_checkouts,
     list_commits,
     list_builds,
@@ -532,6 +642,9 @@ READ_ONLY_TOOLS = (
     list_labs,
     list_hardware,
     get_hardware_summary,
+    get_hardware_builds,
+    get_hardware_boots,
+    get_hardware_tests,
     list_issues,
     list_missing_issues,
     list_new_issues,

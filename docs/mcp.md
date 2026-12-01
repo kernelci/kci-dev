@@ -60,6 +60,36 @@ paginate (default `limit` of 20) and accept a `fields` list to return
 only the named keys per entry. Prefer `status`/`arch` filters, small
 limits and field projection when exploring large trees.
 
+## Tree history reports
+
+`get_tree_report` accepts `giturl`, `branch` and optional `origin`, using
+`KernelCIClient.get_tree_report()` to return the dashboard report unchanged.
+It includes checkout metadata, build/boot/test status summaries, build issues,
+and nested histories under `possible_regressions`, `fixed_regressions` and
+`unstable_tests`. Use `list_trees` to discover the tree coordinates.
+
+Optional `test_path` patterns such as `["boot", "ltp.%"]` narrow the report.
+`history_size` controls the history group size (default 10, range 2-100).
+`max_age_in_hours` defaults to 24 and accepts 1-720; `min_age_in_hours`
+defaults to 0 and must be nonnegative and smaller than `max_age_in_hours`.
+These query bounds do not cap the total response size. Narrow the paths
+when inspecting a large tree. Request failures remain tool errors.
+
+## Hardware results
+
+`get_hardware_builds`, `get_hardware_boots` and `get_hardware_tests` expose
+the corresponding `KernelCIClient` methods. Each accepts a hardware `name`
+from `list_hardware` and optional `origin` (default `maestro`), covering the
+last seven days. Use `get_hardware_summary` for aggregated status counts.
+
+All three support `status`, `lab`, `limit` (default 20, range 0-100),
+nonnegative `offset` and `fields`. Each response contains a `builds`, `boots`
+or `tests` page, `total` before filtering, `matched` after filtering, and the
+requested `limit` and `offset`. An unmatched lab returns `labs_present`.
+These filters and pagination reduce the returned data after fetching the
+hardware results; they do not limit the dashboard query. Use `get_build`
+for returned build IDs and `get_test` for boot or test IDs.
+
 ## Querying issue versions
 
 `get_issue`, `get_issue_builds`, and `get_issue_tests` accept an optional
