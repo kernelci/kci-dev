@@ -69,6 +69,28 @@ Without a version, details use the latest issue version, while build/test
 queries use the latest version with incidents. `list_issues` returns an empty
 issue list when no issues match; other API failures remain tool errors.
 
+## Checkout issue reports
+
+`list_missing_issues` finds non-passing builds and boots with no known issue,
+matching `results issues --missing`. Its `results` page includes each result's
+type, tree, Git URL, branch, commit, ID, original status and dashboard link.
+Use `kind="builds"`, `kind="boots"`, or the default `kind="all"`.
+
+`list_new_issues` returns an `issues` page of known issue versions first
+observed on that checkout, matching `results issues --new`. Missing
+first-incident metadata does not count as evidence that an issue is new.
+
+Both tools require `giturl`, `branch` and a commit hash. Use `list_trees` to
+discover them. Optional `origin`, `arch` and `tree` select the report scope;
+provide `tree` explicitly for historical or ambiguous checkouts. Each tool
+accepts `limit` (default 20), `offset` and `fields`, and returns `total` and
+`matched` counts with its page. Pagination limits returned data; the complete
+checkout is still scanned, including an issue lookup per non-passing result
+for missing issues. Lookup failures are tool errors, not empty reports.
+
+The two reports can be requested independently or together as separate tool
+calls. Both use the same Python API methods as the CLI.
+
 ## Querying a single lab
 
 To look at one lab (test runtime) rather than a whole tree, start from

@@ -3,6 +3,7 @@
 
 from contextvars import ContextVar
 from functools import wraps
+from typing import Literal
 
 from kcidev.api import KciDevError, KernelCIClient
 from kcidev.libs.filters import StatusFilter
@@ -400,6 +401,63 @@ def list_issues(origin: str = "maestro", days: int = 7):
 
 
 @tool_errors
+def list_missing_issues(
+    giturl: str,
+    branch: str,
+    commit: str,
+    origin: str = "maestro",
+    arch: str | None = None,
+    tree: str | None = None,
+    kind: Literal["all", "builds", "boots"] = "all",
+    limit: int = 20,
+    offset: int = 0,
+    fields: list[str] | None = None,
+):
+    """List non-passing builds/boots with no known issue on one checkout.
+
+    Equivalent to results issues --missing. Returns a 'results' page with
+    type, tree, giturl, branch, commit, id, original status and dashboard
+    link for each untracked result. Use list_trees to choose a commit hash;
+    pass tree for historical or ambiguous checkouts. kind selects builds,
+    boots or both. Passing results are skipped. This may make one issue
+    lookup per non-passing result; pagination limits returned records,
+    not the scan. API failures are tool errors, never empty reports.
+    """
+    check_page_bounds(limit, offset)
+    data = _current_client().get_missing_issues(
+        origin, giturl, branch, commit, arch, tree, kind=kind
+    )
+    return _page(data, "results", None, limit, offset, fields)
+
+
+@tool_errors
+def list_new_issues(
+    giturl: str,
+    branch: str,
+    commit: str,
+    origin: str = "maestro",
+    arch: str | None = None,
+    tree: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+    fields: list[str] | None = None,
+):
+    """List known issue versions first observed on this exact checkout.
+
+    Equivalent to results issues --new. Returns an 'issues' page of
+    deduplicated issue details, including id and version. These are newly
+    observed tracked issues, not failures without issues or regressions
+    between commits. Use list_trees to choose a commit hash; pass tree for
+    historical or ambiguous checkouts. Missing first-incident metadata
+    does not qualify an issue as new. API failures remain tool errors.
+    Pagination and fields limit returned data, not the underlying scan.
+    """
+    check_page_bounds(limit, offset)
+    data = _current_client().get_new_issues(origin, giturl, branch, commit, arch, tree)
+    return _page(data, "issues", None, limit, offset, fields)
+
+
+@tool_errors
 def get_issue(issue_id: str, version: int | None = None):
     """Get details for a single known issue by issue id.
 
@@ -475,6 +533,8 @@ READ_ONLY_TOOLS = (
     list_hardware,
     get_hardware_summary,
     list_issues,
+    list_missing_issues,
+    list_new_issues,
     get_issue,
     get_issue_builds,
     get_issue_tests,

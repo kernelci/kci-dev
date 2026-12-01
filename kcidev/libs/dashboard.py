@@ -112,7 +112,11 @@ def _dashboard_request(func):
                 data = r.json()
                 logging.debug(f"Response data size: {len(json.dumps(data))} bytes")
 
-                if "error" in data:
+                if not isinstance(data, (dict, list)):
+                    raise click.ClickException(
+                        "Expected a JSON object or array from the dashboard"
+                    )
+                if isinstance(data, dict) and "error" in data:
                     explained = _explain_dashboard_error(str(data.get("error")))
                     if error_verbose:
                         logging.error(f"API returned error: {data.get('error')}")

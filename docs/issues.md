@@ -115,6 +115,10 @@ restricted by `--tree`. Select one checkout with `--giturl`, `--branch`, and
 `--commit` (or `--latest`), or use `--git-folder` to infer its Git coordinates.
 Incomplete explicit checkout arguments produce a usage error.
 
+The same report is available through `KernelCIClient.get_missing_issues()`
+and the MCP `list_missing_issues` tool. See the [Python API](../README.md)
+and [MCP documentation](mcp.md) for checkout arguments and response fields.
+
 ### Detect **new** issues for a checkout (dashboard scan)
 
 ```bash
