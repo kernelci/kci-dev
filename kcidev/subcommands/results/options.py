@@ -1,3 +1,4 @@
+import re
 from functools import wraps
 
 import click
@@ -133,6 +134,54 @@ def single_build_and_test_options(func):
     )
     @wraps(func)
     def wrapper(*args, **kwargs):
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+def time_range_options(func):
+    """Add --days, --last-week, --date and --start-date/--end-date (resolve
+    them with kcidev.libs.dashboard.resolve_time_range). --date D is passed on
+    as --start-date D --end-date D, so it needs an inclusive end date."""
+
+    @click.option(
+        "--days",
+        type=click.IntRange(min=1),
+        help="Report the last N days up to now (default: 7)",
+    )
+    @click.option(
+        "--last-week",
+        is_flag=True,
+        help="Report the previous calendar week, Monday to Sunday (UTC)",
+    )
+    @click.option(
+        "--start-date",
+        help="Range start: YYYY-MM-DD (UTC midnight) or timezone-aware ISO 8601; requires --end-date",
+    )
+    @click.option(
+        "--end-date",
+        help="Range end: YYYY-MM-DD (that whole day is included) or timezone-aware ISO 8601; requires --start-date",
+    )
+    @click.option(
+        "--date",
+        help="Report a single day: YYYY-MM-DD (UTC midnight to midnight)",
+    )
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        date = kwargs.pop("date")
+        if date is not None:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+                raise click.BadParameter("Use YYYY-MM-DD", param_hint="--date")
+            if (
+                kwargs["days"] is not None
+                or kwargs["last_week"]
+                or kwargs["start_date"] is not None
+                or kwargs["end_date"] is not None
+            ):
+                raise click.UsageError(
+                    "--date cannot be combined with --days, --last-week or a date range"
+                )
+            kwargs["start_date"] = kwargs["end_date"] = date
         return func(*args, **kwargs)
 
     return wrapper
