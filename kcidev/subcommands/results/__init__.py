@@ -19,11 +19,11 @@ from kcidev.libs.dashboard import (
     dashboard_fetch_issue_builds,
     dashboard_fetch_issue_list,
     dashboard_fetch_issue_tests,
-    dashboard_fetch_issues_extra,
     dashboard_fetch_summary,
     dashboard_fetch_test,
     dashboard_fetch_tests,
     dashboard_fetch_tree_report,
+    get_dashboard_api,
 )
 from kcidev.libs.git_repo import get_tree_name, set_giturl_branch_commit
 from kcidev.libs.regression import CATEGORIES
@@ -630,52 +630,29 @@ def print_stats(data, headers, max_col_width, table_fmt):
     )
 
 
-def _fetch_checkout_issues(
-    origin, tree_name, giturl, branch, commit, arch, new_only=False
-):
-    """Fetch distinct issue versions reported by a checkout."""
-    summary = dashboard_fetch_summary(origin, giturl, branch, commit, arch, True)[
-        "summary"
-    ]
-    keys = dict.fromkeys(
-        (issue["id"], issue["version"])
-        for kind in ("builds", "boots", "tests")
-        for issue in summary[kind]["issues"]
+def _issue_report(method, *args, **kwargs):
+    """Use the library report with the CLI's selected dashboard endpoint."""
+    from kcidev.api import KciDevError, KernelCIClient
+
+    ctx = click.get_current_context(silent=True)
+    options = (ctx.obj or {}) if ctx else {}
+    client = KernelCIClient(
+        cfg=options.get("CFG"),
+        instance=options.get("INSTANCE"),
+        dashboard_api=get_dashboard_api(),
     )
-    if not keys:
-        return [], set()
-    extras = dashboard_fetch_issues_extra([list(key) for key in keys], True)["issues"]
-    new_keys = set()
-    for issue_id, version in keys:
-        extra = extras.get(issue_id) or {}
-        incident = extra.get("first_incident") or {}
-        version_info = (extra.get("versions") or {}).get(str(version))
-        # First-incident data belongs to the issue ID; it may describe another
-        # version. Missing versions and versions without incidents are not new.
-        if (
-            version_info
-            and version_info.get("trees")
-            and incident.get("issue_version") == version
-            and incident.get("git_commit_hash") == commit
-            and incident.get("git_repository_url") == giturl
-            and incident.get("git_repository_branch") == branch
-            and incident.get("tree_name") == tree_name
-        ):
-            new_keys.add((issue_id, version))
-    data = [
-        dashboard_fetch_issue(issue_id, True, version=version)
-        for issue_id, version in keys
-        if not new_only or (issue_id, version) in new_keys
-    ]
-    return data, new_keys
+    try:
+        return getattr(client, method)(*args, **kwargs)
+    except KciDevError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 def get_new_issues(
     origin, tree_name, giturl, branch, commit, arch, use_json=False, *, display=True
 ):
     """Get issue versions first observed on this checkout."""
-    data, _ = _fetch_checkout_issues(
-        origin, tree_name, giturl, branch, commit, arch, new_only=True
+    data = _issue_report(
+        "get_new_issues", origin, giturl, branch, commit, arch, tree_name
     )
     if display:
         if use_json:
@@ -864,66 +841,15 @@ def detect(
             print_stats(stats, headers, max_col_width, table_fmt)
 
 
-def get_missing_issue_items(
-    ctx, origin, item_type, giturl, branch, commit, tree_name, arch
-):
-    """Get information of failed or inconclusive builds/boots for which KCIDB
-    issues don't exist"""
-    try:
-        if item_type == "builds":
-            results_cmd = builds
-            dashboard_func = dashboard_fetch_build_issues
-        elif item_type == "boots":
-            results_cmd = boots
-            dashboard_func = dashboard_fetch_boot_issues
-        else:
-            kci_msg_red("Please specify 'builds' or 'boots' as items type")
-            return []
-
-        dashboard_items = ctx.invoke(
-            results_cmd,
-            origin=origin,
-            giturl=giturl,
-            branch=branch,
-            commit=commit,
-            status="all",
-            count=True,
-            verbose=False,
-            arch=arch,
-            error_verbose=False,
-        )
-
-        missing_ids = []
-        for item in dashboard_items:
-            # Exclude passed builds/boots
-            if item["status"] == "PASS":
-                continue
-            item_id = item["id"]
-            try:
-                _ = dashboard_func(item_id, False, error_verbose=False)
-            except click.ClickException as e:
-                if "No issues" in e.message:
-                    missing_ids.append({item_id: item["status"]})
-        if missing_ids:
-            return [f"{tree_name}/{branch}", commit, missing_ids]
-        return []
-    except click.Abort:
-        kci_msg_red(
-            f"{tree_name}/{branch}: Aborted while fetching dashboard builds/boots"
-        )
-        return []
-    except click.ClickException as e:
-        kci_msg_red(f"{tree_name}/{branch}: {e.message}")
-        return []
-
-
 def get_filtered_issues(
     origin, tree_name, giturl, branch, commit, arch, use_json=False
 ):
     """Get the exact KCIDB issue versions reported by a checkout."""
-    data, new_keys = _fetch_checkout_issues(
-        origin, tree_name, giturl, branch, commit, arch
+    report = _issue_report(
+        "get_checkout_issues", origin, giturl, branch, commit, arch, tree_name
     )
+    data = report["issues"]
+    new_keys = {(item["id"], item["version"]) for item in report["new_issues"]}
     if use_json:
         kci_msg_json(data)
     else:
@@ -1066,6 +992,10 @@ def issues(
         )
     if not has_date_range and days is None:
         days = 5
+    if missing and new:
+        raise click.UsageError("Cannot combine --missing with --new")
+    if missing and builds and boots:
+        raise click.UsageError("Specify only one of --builds and --boots")
     if not new and not missing:
         if not any([giturl, branch, commit]):
             data = dashboard_fetch_issue_list(
@@ -1131,39 +1061,67 @@ def issues(
         else:
             item_types = ["builds", "boots"]
 
-        if all([giturl, branch, commit]):
+        if any([giturl, branch, commit, git_folder, latest]):
+            if not git_folder and not (giturl and branch and (commit or latest)):
+                raise click.UsageError(
+                    "Provide --giturl, --branch and --commit (or --latest), "
+                    "or use --git-folder to select a checkout"
+                )
+            giturl, branch, commit = set_giturl_branch_commit(
+                origin, giturl, branch, commit, latest, git_folder, quiet=use_json
+            )
             if not tree:
                 tree = get_tree_name(origin, giturl, branch)
-            for item_type in item_types:
-                final_stats = []
-                kci_msg("")
-                kci_msg_green(f"Fetching data for {item_type}...")
-                stats = get_missing_issue_items(
-                    ctx, origin, item_type, giturl, branch, commit, tree, arch
-                )
-                if stats:
-                    final_stats.append(stats)
-                if final_stats:
-                    print_missing_data(item_type, final_stats)
-
+            checkouts = [
+                {
+                    "git_repository_url": giturl,
+                    "git_repository_branch": branch,
+                    "git_commit_hash": commit,
+                    "tree_name": tree,
+                }
+            ]
         else:
-            trees_list = ctx.invoke(trees, origin=origin, days=days, verbose=False)
-            for item_type in item_types:
-                kci_msg("")
-                kci_msg_green(f"Fetching data for {item_type}...")
-                final_stats = []
-                for tree in trees_list:
-                    giturl = tree["git_repository_url"]
-                    branch = tree["git_repository_branch"]
-                    commit = tree["git_commit_hash"]
-                    tree_name = tree["tree_name"]
-                    stats = get_missing_issue_items(
-                        ctx, origin, item_type, giturl, branch, commit, tree_name, arch
-                    )
-                    if stats:
-                        final_stats.append(stats)
-                if final_stats:
-                    print_missing_data(item_type, final_stats)
+            checkouts = ctx.invoke(trees, origin=origin, days=days, verbose=False)
+            if tree:
+                checkouts = [item for item in checkouts if item["tree_name"] == tree]
+
+        missing_data = {item_type: [] for item_type in item_types}
+        json_data = []
+        for item_type in item_types:
+            for checkout in checkouts:
+                giturl = checkout["git_repository_url"]
+                branch = checkout["git_repository_branch"]
+                commit = checkout["git_commit_hash"]
+                tree_name = checkout["tree_name"]
+                records = _issue_report(
+                    "get_missing_issues",
+                    origin,
+                    giturl,
+                    branch,
+                    commit,
+                    arch,
+                    tree_name,
+                    kind=item_type,
+                )
+                if not records:
+                    continue
+                json_data.extend(records)
+                missing_data[item_type].append(
+                    [
+                        f"{tree_name}/{branch}",
+                        commit,
+                        [{item["id"]: item["status"]} for item in records],
+                    ]
+                )
+        if use_json:
+            kci_msg_json(json_data)
+        else:
+            for item_type, data in missing_data.items():
+                kci_msg_green(f"{item_type.capitalize()} without known issues:")
+                if data:
+                    print_missing_data(item_type, data)
+                else:
+                    kci_msg("No results without known issues found")
 
 
 @results.command(

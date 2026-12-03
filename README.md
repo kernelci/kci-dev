@@ -183,6 +183,33 @@ queries select the latest version with incidents. Pass the returned detail
 version to keep all three queries consistent. Empty issue listings return
 `{"issues": [], "extras": {}}`, and unavailable extras return `{"issues": {}}`.
 
+The checkout reports are shared with the CLI and MCP tools:
+
+```python
+checkout = {
+    "origin": "maestro",
+    "giturl": "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git",
+    "branch": "master",
+    "commit": "<commit-hash>",
+    "tree": "mainline",
+}
+missing = client.get_missing_issues(**checkout, kind="boots", arch="arm64")
+new = client.get_new_issues(**checkout, arch="arm64")
+```
+
+Use a commit hash from `get_tree_list()`; the Python API does not resolve Git
+tags. `get_missing_issues()` returns non-passing builds and boots whose issue
+lookup confirms no known issue. `kind` accepts `all` (default), `builds`, or
+`boots`. Each record includes its checkout coordinates, result ID, original
+status and dashboard link. `get_new_issues()` returns distinct known issue
+versions first observed on the specified checkout. Both return a list,
+including `[]` when none match, and raise `KciDevError` on lookup failures.
+If `tree` is omitted, it must resolve uniquely from the recent tree list;
+specify it explicitly for historical or ambiguous checkouts.
+
+`get_checkout_issues()` returns all issue details under `issues` and the newly
+observed subset under `new_issues`, preserving issue versions in both lists.
+
 ### Run kci-dev subcommands from Python
 
 For existing integrations that still need full CLI behavior, the public API can

@@ -789,7 +789,7 @@ class KernelCIClient:
             True,
         )
 
-    def _related_or_empty(self, action, func, *args):
+    def _related_or_empty(self, action, func, *args, empty_messages=None):
         """Fetch one artifact's related list, treating "none" as empty.
 
         The dashboard reports an artifact with nothing related to it as
@@ -800,6 +800,14 @@ class KernelCIClient:
         try:
             return self._dashboard_request(action, func, *args)
         except KciDevError as exc:
+            if empty_messages is not None:
+                cause = exc.__cause__
+                if (
+                    isinstance(cause, click.ClickException)
+                    and cause.message in empty_messages
+                ):
+                    return []
+                raise
             if any(marker in str(exc) for marker in NOTHING_RELATED_MARKERS):
                 return []
             raise
@@ -811,6 +819,10 @@ class KernelCIClient:
             build_id,
             True,
             error_verbose,
+            empty_messages=(
+                "No issues found for this build",
+                "No issues were found for this build",
+            ),
         )
 
     def get_boot_issues(self, test_id, error_verbose=True):
@@ -820,7 +832,178 @@ class KernelCIClient:
             test_id,
             True,
             error_verbose,
+            empty_messages=("No issues were found for this test",),
         )
+
+    def _issue_report_tree(self, origin, giturl, branch, commit, tree):
+        if not all((giturl, branch, commit)):
+            raise KciDevError("giturl, branch and commit are required")
+        if tree is not None:
+            return tree
+        checkouts = self.get_tree_list(origin)
+        if not isinstance(checkouts, list):
+            raise KciDevError("Expected a tree list")
+        try:
+            matches = {
+                checkout["tree_name"]
+                for checkout in checkouts
+                if checkout["git_repository_url"] == giturl
+                and checkout["git_repository_branch"] == branch
+            }
+        except (KeyError, TypeError) as exc:
+            raise KciDevError("Expected tree names and Git coordinates") from exc
+        if len(matches) != 1:
+            raise KciDevError(
+                "Provide tree when the checkout's tree cannot be uniquely resolved"
+            )
+        return matches.pop()
+
+    def get_missing_issues(
+        self, origin, giturl, branch, commit, arch=None, tree=None, *, kind="all"
+    ):
+        """List non-passing builds/boots whose issue lookup confirms no known issue.
+
+        ``kind`` selects ``builds``, ``boots`` or ``all``. Each record includes
+        the checkout coordinates, result ID, original status and dashboard URL.
+        Pass tree explicitly for historical or ambiguous checkouts; otherwise
+        it is resolved from the recent tree list. Lookup failures raise
+        KciDevError, so an incomplete scan never returns a partial report.
+        """
+        if kind not in ("all", "builds", "boots"):
+            raise KciDevError("kind must be 'all', 'builds' or 'boots'")
+        tree = self._issue_report_tree(origin, giturl, branch, commit, tree)
+        parsed = urlparse(self.dashboard_api)
+        dashboard_url = f"{parsed.scheme}://{parsed.netloc}"
+        records = []
+        for item_kind in ("builds", "boots") if kind == "all" else (kind,):
+            is_build = item_kind == "builds"
+            fetch_results = self.get_builds if is_build else self.get_boots
+            fetch_issues = self.get_build_issues if is_build else self.get_boot_issues
+            data = fetch_results(origin, giturl, branch, commit, arch=arch, tree=tree)
+            if not isinstance(data, dict) or not isinstance(data.get(item_kind), list):
+                raise KciDevError(f"Expected a {item_kind} list for {commit}")
+            for item in data[item_kind]:
+                if (
+                    not isinstance(item, dict)
+                    or "id" not in item
+                    or "status" not in item
+                ):
+                    raise KciDevError(
+                        f"Expected an ID and status for each {item_kind} result"
+                    )
+                if item["status"] == "PASS":
+                    continue
+                issues = fetch_issues(item["id"], error_verbose=False)
+                if not isinstance(issues, list):
+                    raise KciDevError(f"Expected an issue list for {item['id']}")
+                if not issues:
+                    endpoint = "build" if is_build else "test"
+                    records.append(
+                        {
+                            "type": "build" if is_build else "boot",
+                            "tree": tree,
+                            "giturl": giturl,
+                            "branch": branch,
+                            "commit": commit,
+                            "id": item["id"],
+                            "status": item["status"],
+                            "dashboard": f"{dashboard_url}/{endpoint}/{item['id']}",
+                        }
+                    )
+        return records
+
+    def get_checkout_issues(
+        self, origin, giturl, branch, commit, arch=None, tree=None, *, new_only=False
+    ):
+        """Return issue details and the subset first observed on this checkout.
+
+        The report contains ``issues`` and ``new_issues`` lists. Versions are
+        deduplicated across builds, boots and tests. ``new_only`` avoids
+        fetching details for existing issues. Unknown first-incident metadata
+        never counts as new, and lookup failures raise KciDevError.
+        """
+        tree = self._issue_report_tree(origin, giturl, branch, commit, tree)
+        payload = self.get_summary(origin, giturl, branch, commit, arch)
+        try:
+            summary = payload["summary"]
+            if not all(
+                isinstance(summary[kind]["issues"], list)
+                for kind in ("builds", "boots", "tests")
+            ):
+                raise TypeError("Expected issue lists")
+            keys = dict.fromkeys(
+                (issue["id"], issue["version"])
+                for kind in ("builds", "boots", "tests")
+                for issue in summary[kind]["issues"]
+            )
+        except (KeyError, TypeError) as exc:
+            raise KciDevError(
+                "Expected checkout issue versions in the summary"
+            ) from exc
+        if not keys:
+            return {"issues": [], "new_issues": []}
+        payload = self.get_issues_extra([list(key) for key in keys])
+        if not isinstance(payload, dict) or not isinstance(payload.get("issues"), dict):
+            raise KciDevError("Expected issue metadata indexed by issue ID")
+        extras = payload["issues"]
+        new_keys = set()
+        for issue_id, version in keys:
+            extra = extras.get(issue_id)
+            if extra is None:
+                continue
+            if not isinstance(extra, dict):
+                raise KciDevError(f"Expected issue metadata for {issue_id}")
+            incident = extra.get("first_incident")
+            versions = extra.get("versions")
+            if incident is None or versions is None:
+                continue
+            if not isinstance(incident, dict) or not isinstance(versions, dict):
+                raise KciDevError(
+                    f"Expected first-incident and version metadata for {issue_id}"
+                )
+            version_info = versions.get(str(version))
+            if version_info is not None and not isinstance(version_info, dict):
+                raise KciDevError(f"Expected version metadata for {issue_id}")
+            # First-incident metadata belongs to the issue ID, so also match
+            # its version and every checkout coordinate before calling it new.
+            if (
+                version_info
+                and version_info.get("trees")
+                and incident.get("issue_version") == version
+                and incident.get("git_commit_hash") == commit
+                and incident.get("git_repository_url") == giturl
+                and incident.get("git_repository_branch") == branch
+                and incident.get("tree_name") == tree
+            ):
+                new_keys.add((issue_id, version))
+        issues = []
+        new_issues = []
+        for issue_id, version in keys:
+            is_new = (issue_id, version) in new_keys
+            if new_only and not is_new:
+                continue
+            issue = self.get_issue(issue_id, version=version)
+            if (
+                not isinstance(issue, dict)
+                or issue.get("id") != issue_id
+                or issue.get("version") != version
+            ):
+                raise KciDevError(f"Expected issue {issue_id} version {version}")
+            issues.append(issue)
+            if is_new:
+                new_issues.append(issue)
+        return {"issues": issues, "new_issues": new_issues}
+
+    def get_new_issues(self, origin, giturl, branch, commit, arch=None, tree=None):
+        """List known issue versions first observed on this exact checkout.
+
+        This reports newly observed tracked issues, not untracked failures or
+        regressions between two commits. Pass a commit hash and optionally
+        an architecture and tree name, as for get_missing_issues.
+        """
+        return self.get_checkout_issues(
+            origin, giturl, branch, commit, arch, tree, new_only=True
+        )["new_issues"]
 
     def get_issue_list(self, origin=None, days=None, *, start_date=None, end_date=None):
         """List issues for the last 7 days or an explicit pair of date boundaries.
