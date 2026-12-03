@@ -93,13 +93,22 @@ def test_action_tools_not_registered_without_pipeline_token():
     assert "trigger_patchset" not in tools
 
 
-def test_tool_annotations():
-    tools = _list_tools(create_server(CFG, "test"))
-    assert tools["list_trees"].annotations.readOnlyHint is True
-    assert tools["get_node"].annotations.readOnlyHint is True
-    assert tools["retry_job"].annotations.readOnlyHint is False
-    assert tools["trigger_checkout"].annotations.readOnlyHint is False
-    assert tools["trigger_patchset"].annotations.readOnlyHint is False
+@pytest.mark.parametrize(
+    "cfg, instance",
+    [
+        (None, None),
+        ({"test": {"api": "https://api.example.org/"}}, "test"),
+        (CFG, "test"),
+    ],
+)
+def test_tool_annotations(cfg, instance):
+    tools = _list_tools(create_server(cfg, instance))
+    action_tools = {"retry_job", "trigger_checkout", "trigger_patchset"}
+    for name, tool in tools.items():
+        annotations = tool.model_dump(by_alias=True, exclude_none=True)["annotations"]
+        assert annotations["readOnlyHint"] is (name not in action_tools), name
+        assert annotations["destructiveHint"] is False, name
+        assert annotations["openWorldHint"] is True, name
 
 
 def test_call_tool_success(monkeypatch):
