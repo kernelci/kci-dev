@@ -9,8 +9,12 @@ from kcidev.mcp.validation import check_page_bounds, checked_filters
 def register_tools(server, client, api_url, pipeline_url, token):
     from mcp.types import ToolAnnotations
 
-    read_only = ToolAnnotations(readOnlyHint=True)
-    action = ToolAnnotations(readOnlyHint=False, destructiveHint=False)
+    read_only = ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, openWorldHint=True
+    )
+    action = ToolAnnotations(
+        readOnlyHint=False, destructiveHint=False, openWorldHint=True
+    )
 
     if api_url:
 

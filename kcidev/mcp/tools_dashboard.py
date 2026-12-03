@@ -657,6 +657,10 @@ READ_ONLY_TOOLS = (
 def register_tools(server, client):
     from mcp.types import ToolAnnotations
 
+    read_only = ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, openWorldHint=True
+    )
+
     for tool in READ_ONLY_TOOLS:
 
         @wraps(tool)
@@ -667,6 +671,4 @@ def register_tools(server, client):
             finally:
                 _active_client.reset(token)
 
-        server.tool(annotations=ToolAnnotations(readOnlyHint=True))(
-            tool_offload(bound_tool)
-        )
+        server.tool(annotations=read_only)(tool_offload(bound_tool))
