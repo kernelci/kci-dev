@@ -1,3 +1,10 @@
+kci-dev (0.1.13-1) unstable; urgency=medium
+
+  * New upstream release.
+  * Update to version 0.1.13.
+
+ -- Arisu Tachibana <arisu.tachibana@miraclelinux.com>  Thu, 03 Dec 2026 08:13:11 +0000
+
 kci-dev (0.1.12-1) unstable; urgency=medium
 
   * New upstream release.
