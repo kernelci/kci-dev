@@ -42,7 +42,7 @@ numpy = [
     { version = "<2.3", python = "<3.11" },
     { version = ">=2.3", python = ">=3.11" },
 ]
-mcp = { version = "^1.9", optional = true }
+mcp = { version = "^1.30", optional = true }
 
 [tool.poetry.extras]
 mcp = ["mcp"]

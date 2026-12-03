@@ -1,8 +1,9 @@
+import json
 from unittest.mock import Mock
 
 import pytest
 
-pytest.importorskip("mcp")
+pytest.importorskip("mcp", exc_type=ModuleNotFoundError)
 
 import anyio
 import anyio.to_thread
@@ -11,6 +12,7 @@ from mcp.shared.memory import (
     create_connected_server_and_client_session as client_session,
 )
 
+from kcidev.api import KernelCIClient
 from kcidev.libs import dashboard
 from kcidev.mcp import create_server
 
@@ -119,6 +121,44 @@ def test_call_tool_success(monkeypatch):
     result = _call_tool(create_server(), "get_build", {"build_id": "maestro:b1"})
     assert result.isError is False
     assert "maestro:b1" in result.content[0].text
+
+
+def test_list_trees_schema_preserves_defaults():
+    schema = _list_tools(create_server())["list_trees"].inputSchema
+
+    assert schema["properties"]["origin"]["default"] == "maestro"
+    assert schema["properties"]["days"]["default"] == 7
+    assert not schema.get("required")
+
+
+@pytest.mark.parametrize(
+    "arguments, expected",
+    [
+        ({}, ("maestro", 7)),
+        ({"origin": "redhat", "days": 3}, ("redhat", 3)),
+    ],
+)
+def test_list_trees_protocol_applies_defaults(monkeypatch, arguments, expected):
+    get_trees = Mock(return_value=[{"tree_name": "mainline"}])
+    monkeypatch.setattr(KernelCIClient, "get_tree_list", get_trees)
+
+    result = _call_tool(create_server(), "list_trees", arguments)
+
+    assert result.isError is False
+    assert [json.loads(item.text) for item in result.content] == [
+        {"tree_name": "mainline"}
+    ]
+    get_trees.assert_called_once_with(*expected)
+
+
+def test_list_trees_protocol_rejects_invalid_type(monkeypatch):
+    get_trees = Mock()
+    monkeypatch.setattr(KernelCIClient, "get_tree_list", get_trees)
+
+    result = _call_tool(create_server(), "list_trees", {"days": "invalid"})
+
+    assert result.isError is True
+    get_trees.assert_not_called()
 
 
 def test_servers_keep_independent_dashboard_endpoints(monkeypatch):
