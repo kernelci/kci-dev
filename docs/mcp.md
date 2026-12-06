@@ -22,7 +22,7 @@ hardware, known issues) are always available and need no configuration.
 Maestro
 node lookup tools are enabled when the configured instance has an `api`
 URL, and job retry/checkout trigger tools when it also has a `pipeline`
-URL and a `token`. See the [config file](../config_file.md) documentation.
+URL and a `token`. See the [configuration reference](../config_file/).
 Use the top-level `--instance` option (`kci-dev --instance staging mcp`) to
 select which configured instance the server uses.
 

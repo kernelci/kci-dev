@@ -62,6 +62,10 @@ jobs:
             --theme PaperMod \
             --minify \
             --baseURL "${{ steps.pages.outputs.base_url }}/" 
+      - name: Check documentation navigation
+        env:
+          KCI_DOCS_OUTPUT: public
+        run: python3 -m unittest discover -s tests -p test_docs_site.py
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

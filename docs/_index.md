@@ -1,39 +1,32 @@
 +++
 title = 'kci-dev'
 date = 2024-01-14T07:07:07+01:00
-description = 'Tool for interact programmatically with KernelCI instances.'
+description = 'Query build and test results, test patches, and check release candidates with kci-dev.'
 +++
-
-Stand alone tool for Linux Kernel developers and maintainers to interact with KernelCI.
-
-Purpose of this tool to provide an easy-to-use command line tool for developers and maintainers request test from KernelCI, view results, download logs, integrate with scripts, etc.
 
 ## Installation
 
-You may want to use python virtual environment.
-If you are not familiar with it, check [this](https://docs.python.org/3/library/venv.html).
-
-To quickly setup it:
+Create and activate a [Python virtual environment](https://docs.python.org/3/library/venv.html):
 
 ```sh
-virtualenv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 ```
 
 ### Using package from PyPI
 
-Simply install it using `pip`:
+Install the latest release:
 
 ```sh
-pip install kci-dev
+python -m pip install kci-dev
 ```
 
 ### Development snapshot through poetry
 
-Clone the `kci-dev` repo you want, select the desired branch and run:
+In a checkout of the [kci-dev repository](https://github.com/kernelci/kci-dev), run:
 
 ```sh
-virtualenv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install poetry
 poetry install
@@ -47,7 +40,9 @@ poetry run kci-dev <options>
 
 ## Configuration
 
-> Configuration is only necessary if you are using any of the Maestro Commands listed in the Maestro section.
+Public Dashboard queries work without a configuration file or authorization
+token. Configure an instance to submit tests through Maestro or to query a
+different Dashboard endpoint.
 
 The following command will create a config file template under `~/.config/kci-dev/kci-dev.toml`   
 
@@ -55,12 +50,13 @@ The following command will create a config file template under `~/.config/kci-de
 kci-dev config
 ```
 
-For more explanation about [`kci-dev config`](config)  
-For more explantiion about the [config file](config_file)
+See [creating a configuration](config/) and the
+[configuration reference](config_file/) for instance settings.
 
 ### Config file parameters
 
-Config file `kci-dev.toml` parameters and example can be seen [here](config_file)
+The [configuration reference](config_file/) describes `kci-dev.toml` and
+includes an example.
 
 ### Configuration options
 

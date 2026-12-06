@@ -1,10 +1,8 @@
 +++
-title = 'issues'
+title = 'KCIDB issues'
 date = 2025-11-13T17:37:07+09:00
 description = 'Fetch KernelCI Database (KCIDB) issues associated with **builds** and **boots**, and **new issues** (first‑time observations) for a specific checkout.'
 +++
-
-# `kci-dev results issues` — KCIDB Issue Fetcher
 
 Fetch KernelCI Database (KCIDB) issues associated with **builds** and **boots**, and **new issues** (first‑time observations) for a specific checkout.
 
@@ -116,8 +114,9 @@ restricted by `--tree`. Select one checkout with `--giturl`, `--branch`, and
 Incomplete explicit checkout arguments produce a usage error.
 
 The same report is available through `KernelCIClient.get_missing_issues()`
-and the MCP `list_missing_issues` tool. See the [Python API](../README.md)
-and [MCP documentation](mcp.md) for checkout arguments and response fields.
+and the MCP `list_missing_issues` tool. See the
+[Python API](https://github.com/kernelci/kci-dev#using-kci-dev-as-a-python-library)
+and [MCP documentation](../mcp/) for checkout arguments and response fields.
 
 ### Detect **new** issues for a checkout (dashboard scan)
 

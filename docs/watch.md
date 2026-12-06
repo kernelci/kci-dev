@@ -14,7 +14,7 @@ Example:
 kci-dev watch --nodeid 679a91b565fae3351e2fac77 --job-filter "kbuild-gcc-12-x86-chromeos-amd"
 ```
 
-`--job-filter` and `--test` work in the same manner as in the [checkout](../checkout.md) command.
+`--job-filter` and `--test` work in the same manner as in the [checkout](../checkout/) command.
 
 ## --node-id
 

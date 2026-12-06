@@ -1,7 +1,7 @@
 baseURL = 'https://kci.dev/'
 languageCode = 'en-us'
 title = 'kci-dev'
-description = 'Stand alone tool for Linux Kernel developers and maintainers to interact with KernelCI'
+description = 'Query results, test patches, and review kernel releases with KernelCI.'
 contentDir = "docs/"
 
 pygmentsCodeFences = true
@@ -16,67 +16,124 @@ pygmentsStyle = "monokai"
   [markup.highlight]
       style = "monokai"
 
-[params.ui]
-sidebar_search_disable = true
-navbar_logo = false
-footer_about_enable = true
-ul_show = 1
-sidebar_menu_foldable = true
-sidebar_cache_limit = 1000
+[params]
+description = 'Query results, test patches, and review kernel releases with KernelCI.'
+defaultTheme = 'auto'
+hideMeta = true
+ShowToc = true
+UseHugoToc = true
+ShowCodeCopyButtons = true
 
+[outputs]
+home = ['HTML', 'RSS', 'JSON']
 
 [menu]
   [[menu.main]]
-    name = "Home"
+    name = "Documentation"
     pageRef = "/"
     weight = 10
 
   [[menu.main]]
-    name = "checkout"
-    pageRef = "checkout/"
-    weight = 20
-  
-  [[menu.main]]
-    name = "config"
-    pageRef = "config/"
-    weight = 20
-  
-  [[menu.main]]
-    name = "config_file"
-    pageRef = "config_file/"
+    name = "Search"
+    pageRef = "/search"
     weight = 20
 
   [[menu.main]]
-    name = "patchset"
-    pageRef = "patchset/"
-    weight = 20
+    name = "GitHub"
+    url = "https://github.com/kernelci/kci-dev"
+    weight = 30
 
-  [[menu.main]]
-    name = "testretry"
-    pageRef = "testretry/"
+  [[menu.docs]]
+    identifier = "start"
+    name = "Get started"
+    weight = 10
+  [[menu.docs]]
+    parent = "start"
+    name = "Overview"
+    pageRef = "/"
+    weight = 10
+  [[menu.docs]]
+    parent = "start"
+    name = "Create a configuration"
+    pageRef = "/config"
     weight = 20
+  [[menu.docs]]
+    parent = "start"
+    name = "Configuration reference"
+    pageRef = "/config_file"
+    weight = 30
 
-  [[menu.main]]
-    name = "results"
-    url = "results/"
+  [[menu.docs]]
+    identifier = "results"
+    name = "Results and releases"
     weight = 20
+  [[menu.docs]]
+    parent = "results"
+    name = "Test results"
+    pageRef = "/results"
+    weight = 10
+  [[menu.docs]]
+    parent = "results"
+    name = "Release gate"
+    pageRef = "/gate"
+    weight = 20
+  [[menu.docs]]
+    parent = "results"
+    name = "Known issues"
+    pageRef = "/issues"
+    weight = 30
 
-  [[menu.main]]
-    name = "gate"
-    pageRef = "gate/"
+  [[menu.docs]]
+    identifier = "testing"
+    name = "Run tests"
+    weight = 30
+  [[menu.docs]]
+    parent = "testing"
+    name = "Test a checkout"
+    pageRef = "/checkout"
+    weight = 10
+  [[menu.docs]]
+    parent = "testing"
+    name = "Test a patchset"
+    pageRef = "/patchset"
     weight = 20
-  
-  [[menu.main]]
-    name = "maestro-results"
-    url = "maestro-results/"
-    weight = 20
+  [[menu.docs]]
+    parent = "testing"
+    name = "Watch jobs"
+    pageRef = "/watch"
+    weight = 30
+  [[menu.docs]]
+    parent = "testing"
+    name = "Retry jobs"
+    pageRef = "/testretry"
+    weight = 40
 
-  [[menu.main]]
-    name = "maestro-validate"
-    url = "maestro-validate/"
+  [[menu.docs]]
+    identifier = "maestro"
+    name = "Maestro"
+    weight = 40
+  [[menu.docs]]
+    parent = "maestro"
+    name = "Results"
+    pageRef = "/maestro-results"
+    weight = 10
+  [[menu.docs]]
+    parent = "maestro"
+    name = "Validation"
+    pageRef = "/maestro-validate"
     weight = 20
+  [[menu.docs]]
+    parent = "maestro"
+    name = "Coverage"
+    pageRef = "/maestro-coverage"
+    weight = 30
 
-  [[menu.main]]
-    name = "maestro-coverage"
-    url = "maestro-coverage/"
-    weight = 20
+  [[menu.docs]]
+    identifier = "integrations"
+    name = "Integrations"
+    weight = 50
+  [[menu.docs]]
+    parent = "integrations"
+    name = "MCP server"
+    pageRef = "/mcp"
+    weight = 10

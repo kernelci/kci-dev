@@ -1,10 +1,8 @@
 +++
-title = 'maestro-validate'
+title = 'Maestro validation'
 date = 2024-01-14T07:07:07+01:00
-description = 'Validate KernelCI dashboard results against Mestro.'
+description = 'Validate KernelCI dashboard results against Maestro.'
 +++
-
-# `kci-dev maestro validate` — Maestro/Dashboard Consistency Checker
 
 Validate KernelCI dashboard results against Maestro pipeline outputs.
 
