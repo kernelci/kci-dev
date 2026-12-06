@@ -65,6 +65,9 @@ The [Contributor Guide](https://github.com/kernelci/kci-dev/blob/main/CONTRIBUTI
 
 For latest informations check out the documentation [here](https://kernelci.github.io/kci-dev/)  
 
+See the [gate command guide](https://kci.dev/gate/) to use build, boot, and test
+comparisons in release scripts and CI jobs.
+
 ## Using kci-dev as a Python library
 
 Python applications can import `kci-dev` directly instead of shelling out to the
