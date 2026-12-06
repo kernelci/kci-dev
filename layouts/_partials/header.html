@@ -1,0 +1,34 @@
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="site-brand" href="{{ site.Home.RelPermalink }}" aria-label="kci-dev home">
+      <svg class="brand-mark" width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true">
+        <rect width="30" height="30" rx="7" fill="currentColor"/>
+        <path d="m8 10 5 5-5 5m8 0h6" stroke="var(--theme)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>kci-dev</span>
+      <span class="brand-caption">Documentation</span>
+    </a>
+    <div class="header-actions">
+      <nav aria-label="Main">
+        <ul class="header-links">
+          {{ $current := . }}
+          {{ range site.Menus.main }}
+          <li><a href="{{ .URL }}"{{ if eq .Page $current }} aria-current="page"{{ end }}>{{ .Name }}</a></li>
+          {{ end }}
+        </ul>
+      </nav>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">
+        <svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/>
+        </svg>
+        <svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <details class="mobile-docs-menu">
+    <summary>Browse documentation</summary>
+    {{ partial "docs-nav.html" (dict "page" . "label" "Mobile documentation") }}
+  </details>
+</header>

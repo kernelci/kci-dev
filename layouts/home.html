@@ -1,0 +1,32 @@
+{{ define "main" }}
+<section class="docs-hero" aria-labelledby="home-title">
+  <p class="eyebrow">KernelCI developer tools</p>
+  <h1 id="home-title">Work with KernelCI<br>from your terminal.</h1>
+  <p class="hero-description">Query build and test results, test patches, and check release candidates with kci-dev.</p>
+  <div class="hero-actions">
+    <a class="primary-link" href="#installation">Get started <span aria-hidden="true">&rarr;</span></a>
+    <a class="secondary-link" href="{{ (site.GetPage "results").RelPermalink }}">Explore test results <span aria-hidden="true">&rarr;</span></a>
+  </div>
+</section>
+
+<section class="task-section" aria-labelledby="tasks-title">
+  <h2 id="tasks-title">What would you like to do?</h2>
+  <div class="task-grid">
+    {{ range slice
+      (dict "page" "results" "title" "Find test results" "description" "Inspect builds, boots, and tests across kernel trees." "command" "kci-dev results")
+      (dict "page" "patchset" "title" "Test your changes" "description" "Submit a patchset to KernelCI for testing." "command" "kci-dev patchset")
+      (dict "page" "gate" "title" "Check a release" "description" "Compare revisions and apply a regression policy." "command" "kci-dev results gate")
+    }}
+    <a class="task-card" href="{{ (site.GetPage .page).RelPermalink }}">
+      <span class="task-title">{{ .title }} <span aria-hidden="true">&rarr;</span></span>
+      <span class="task-description">{{ .description }}</span>
+      <code>{{ .command }}</code>
+    </a>
+    {{ end }}
+  </div>
+</section>
+
+<div class="post-content md-content home-content">
+  {{ partial "anchored_headings.html" .Content }}
+</div>
+{{ end }}
