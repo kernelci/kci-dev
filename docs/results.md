@@ -18,10 +18,13 @@ Reports classify executions as `regression`, `fixed`, `unstable`,
 `persistent_fail`, `new`, or `missing`, while preserving duplicates. Identity
 includes origin, platform, architecture, compiler, configuration, and path.
 Exit status is 0 without a policy violation, 1 for a policy violation, and 2
-when API or infrastructure failures make the result incomplete.
+when the comparison is incomplete or command arguments are invalid.
 
-Known-issue lookup is opt-in with `--include-issues`, since it makes one
-additional Dashboard request for each regression and persistent failure.
+See the [gate command guide](../gate/) for policies, exit statuses, JSON
+output, and CI examples.
+
+Known-issue lookup in `compare` is opt-in with `--include-issues`, since it
+makes one additional Dashboard request for each regression and persistent failure.
 
 `kci-dev` pulls from our Dashboard API. As of now, it is an EXPERIMENTAL tooling under development with close collaboration from Linux kernel maintainers.
 
@@ -187,6 +190,21 @@ Summary comparison:
 | tests  | 17446/6283/4252      | 17857/6016/4936        |
 +--------+----------------------+------------------------+
 ```
+
+### gate
+
+Apply a policy to a comparison of two checkouts' build, boot, and test
+results. By default, compare the latest two available checkouts and fail
+on regressions:
+
+```sh
+kci-dev results gate --giturl 'https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git' --branch master
+```
+
+Use `--base` and `--head` together to select explicit commits, `--fail-on`
+to choose categories, and `--format json` for a detailed report. See the
+[gate command guide](../gate/) for the full option reference and CI examples.
+The shared options below do not all apply to `gate`.
 
 ### tree-report
 

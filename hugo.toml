@@ -60,6 +60,11 @@ sidebar_cache_limit = 1000
     name = "results"
     url = "results/"
     weight = 20
+
+  [[menu.main]]
+    name = "gate"
+    pageRef = "gate/"
+    weight = 20
   
   [[menu.main]]
     name = "maestro-results"
