@@ -1,0 +1,24 @@
+{{ define "main" }}
+<header class="page-header case-index-header">
+  <h1 id="case-list-title">{{ .Title }}</h1>
+  {{ with site.GetPage "/use-cases/report" }}
+  <a id="report" class="primary-link" href="{{ .RelPermalink }}">{{ .Title }} <span aria-hidden="true">&rarr;</span></a>
+  {{ end }}
+</header>
+
+{{ if .RegularPages }}
+<ul class="case-list">
+  {{ range .RegularPages.ByTitle }}
+  <li class="task-card">
+    <a class="case-summary" href="{{ .RelPermalink }}">
+      <span class="task-title">{{ .Title }} <span aria-hidden="true">&rarr;</span></span>
+      {{ with .Description }}<span class="task-description">{{ . }}</span>{{ end }}
+    </a>
+    {{ partial "use-case-requests.html" . }}
+  </li>
+  {{ end }}
+</ul>
+{{ else }}
+<p>No published reports yet.</p>
+{{ end }}
+{{ end }}

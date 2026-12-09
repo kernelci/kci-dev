@@ -86,6 +86,8 @@ Pull results from the Web Dashboard. See detailed [documentation](results).
 Use [`results gate`](gate/) to apply a CI policy to build, boot, and test
 comparisons and return an exit status for release scripts.
 
+Browse the [use-case reports](use-cases/) for worked examples, or [report your own use case](use-cases/report/).
+
 #### mcp
 
 Run an MCP server exposing KernelCI data and actions to AI agents. See detailed [documentation](mcp).

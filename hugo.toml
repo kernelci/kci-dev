@@ -17,6 +17,7 @@ pygmentsStyle = "monokai"
       style = "monokai"
 
 [params]
+useCaseIssueURL = 'https://github.com/kernelci/kci-dev/issues/new'
 description = 'Query results, test patches, and review kernel releases with KernelCI.'
 defaultTheme = 'auto'
 hideMeta = true
@@ -62,6 +63,11 @@ home = ['HTML', 'RSS', 'JSON']
     name = "Configuration reference"
     pageRef = "/config_file"
     weight = 30
+  [[menu.docs]]
+    parent = "start"
+    name = "Use-case reports"
+    pageRef = "/use-cases"
+    weight = 40
 
   [[menu.docs]]
     identifier = "results"

@@ -6,7 +6,7 @@
     <ul>
       {{ range .Children }}
       <li>
-        <a href="{{ .URL }}"{{ if eq .Page $current }} aria-current="page"{{ end }}>{{ .Name }}</a>
+        <a href="{{ .URL }}"{{ if eq .Page $current }} aria-current="page"{{ else if and .Page .Page.IsSection (.Page.IsAncestor $current) }} aria-current="location"{{ end }}>{{ .Name }}</a>
       </li>
       {{ end }}
     </ul>

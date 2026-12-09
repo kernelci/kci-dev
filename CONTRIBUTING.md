@@ -1,5 +1,19 @@
 ## How to contribute to kci-dev
 
+#### Share a use case
+
+Describe how you used kci-dev in the [use-case form](https://kci.dev/use-cases/report/).
+You can review the text in a GitHub issue or save a Markdown draft.
+
+For an existing report, choose **Suggest a change** beside its title or at
+the end of the report. Describe the correction in the prefilled GitHub issue
+and submit it for maintainer review. Both reports and change requests appear
+under [open user-case issues](https://github.com/kernelci/kci-dev/issues?q=state%3Aopen%20label%3Auser-case).
+
+To turn a draft into a website report, place it in `docs/use-cases/` and
+preview it with `hugo server --theme PaperMod --buildDrafts`. Set `draft`
+to `false` to include the report in the regular build.
+
 #### **Did you find a bug?**
 
 * **Ensure the bug was not already reported** by searching on GitHub under [Issues](https://github.com/kernelci/kci-dev/issues).

@@ -1,0 +1,51 @@
+.case-index-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.case-index-header .primary-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; font-weight: 600; }
+.case-list { display: grid; gap: 12px; margin-top: 14px; list-style: none; }
+.case-list .task-title { font-size: 18px; }
+.case-list .task-description { font-size: 15px; }
+.case-summary { display: grid; gap: 6px; }
+.case-change {
+  display: inline-flex;
+  align-self: start;
+  align-items: center;
+  min-height: 44px;
+  color: var(--docs-accent);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.case-editor {
+  max-width: 72ch;
+  margin-bottom: 36px;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--entry);
+}
+.case-editor label { display: block; font-size: 20px; font-weight: 650; }
+.case-editor p, .case-editor output { margin-top: 6px; color: var(--secondary); font-size: 14px; }
+.case-editor :is(textarea, input[type="text"], input[type="url"]) {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--secondary);
+  border-radius: 6px;
+  background: var(--theme);
+  color: var(--primary);
+  font: inherit;
+}
+.case-editor textarea { resize: vertical; }
+.case-editor ::placeholder { color: var(--docs-placeholder); opacity: 1; }
+.case-editor label[for="case-story"],
+.case-editor label[for="case-company"] { font-size: 15px; }
+.case-company input[type="text"] { max-width: 36ch; margin-top: 6px; }
+.case-editor :is(textarea, input):focus-visible { outline: 3px solid var(--docs-accent); outline-offset: 3px; }
+.case-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+.case-actions :is(a, button) { min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; }
+.case-actions a:not([hidden]) { display: inline-flex; align-items: center; }
+.case-editor output:not(:empty) { display: block; color: var(--primary); }
+.case-editor p a { color: var(--docs-accent); text-decoration: underline; }
+.case-link-help { margin-top: 8px; font-size: 14px; }
+.case-link-help summary { cursor: pointer; color: var(--docs-accent); }
+.case-link-help label { margin-top: 8px; font-size: inherit; }
