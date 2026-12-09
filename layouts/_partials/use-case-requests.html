@@ -1,0 +1,8 @@
+{{ if not .Draft }}
+{{ $body := printf "Report: %s\nSource: `docs/%s`" .Permalink .File.Path }}
+{{ with .Params.company }}{{ $body = printf "%s\nCompany: %s" $body . }}{{ end }}
+{{ $fields := dict "title" (printf "Change request: %s" .Title) "body" (printf "%s\n\nWhat should change?\n" $body) }}
+{{ $query := querify (merge $fields (partial "use-case-issue-defaults.html" .)) }}
+<a class="case-change" href="{{ printf "%s?%s" site.Params.useCaseIssueURL $query }}" target="_top" rel="noreferrer"
+   aria-label="Suggest a change for {{ .Title }} on GitHub">Suggest a change</a>
+{{ end }}

@@ -1,0 +1,46 @@
+{{ define "main" }}
+<header class="page-header">
+  {{ partial "breadcrumbs.html" . }}
+  <h1>{{ .Title }}</h1>
+  <p class="post-description">{{ .Description }}</p>
+</header>
+
+{{ $defaults := partial "use-case-issue-defaults.html" . }}
+<form id="report" class="case-editor" action="{{ site.Params.useCaseIssueURL }}" method="get" target="_top">
+  {{ range $key, $value := $defaults }}<input type="hidden" name="{{ $key }}" value="{{ $value }}">{{ end }}
+  <label for="case-title">Report title (required)</label>
+  <input id="case-title" type="text" name="title" required pattern="\s*\S[\s\S]*" maxlength="256"
+    placeholder="Missing memfd binary in a CIP build">
+  <label for="case-story">Report description (required)</label>
+  <p id="case-hint">Please share as much detail as you can about what you set out to do, how you used kci-dev, and what you found.
+    Commands, kernel revisions, or log excerpts can help others follow your steps.
+    <span id="company-in-story">You can include your company name here if you wish.</span></p>
+  <input id="case-story" type="text" name="body" required pattern="\s*\S[\s\S]*" aria-describedby="case-hint"
+    placeholder="I checked a passing CIP arm64 build with kci-dev. The log showed that memfd_test failed to compile.">
+  <div class="case-company" hidden>
+    <label for="case-company">Company name (optional)</label>
+    <input id="case-company" type="text" autocomplete="organization" placeholder="Example Labs">
+  </div>
+  <div class="case-actions">
+    <button class="primary-link" id="native-review" type="submit">Review on GitHub</button>
+    <a class="primary-link" id="review-link" target="_top" rel="noreferrer" aria-describedby="case-review" hidden>Review on GitHub</a>
+    <button class="secondary-link" id="save-draft" type="button" hidden>Save draft</button>
+  </div>
+  <p id="case-review">You can edit the issue on GitHub before posting it publicly.</p>
+  <details class="case-link-help" hidden>
+    <summary>Open in another browser</summary>
+    <label for="review-address">GitHub review address</label>
+    <input id="review-address" type="url" readonly>
+    <p>Copy the address into your browser, or <a id="direct-review" target="_top" rel="noreferrer">open the issue editor</a>.</p>
+  </details>
+  <output aria-live="polite"></output>
+  <div id="case-long" hidden>
+    <label for="case-copy">Report to copy</label>
+    <textarea id="case-copy" rows="3" readonly></textarea>
+    <p>This report is too long for a review link. Copy the text and paste it into a <a target="_top" rel="noreferrer">new GitHub issue</a>.</p>
+  </div>
+</form>
+{{ with resources.Get "js/use-case-report.js" | fingerprint }}
+<script src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" defer></script>
+{{ end }}
+{{ end }}

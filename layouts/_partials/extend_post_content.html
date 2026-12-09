@@ -1,0 +1,5 @@
+{{ if eq .Section "use-cases" }}
+{{ with .Params.company }}<p>Company: {{ . }}</p>{{ end }}
+{{ partial "use-case-requests.html" . }}
+<p><a class="secondary-link" href="{{ (site.GetPage "/use-cases/report").RelPermalink }}">Report your own use case &rarr;</a></p>
+{{ end }}

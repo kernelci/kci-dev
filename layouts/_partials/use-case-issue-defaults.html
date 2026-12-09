@@ -1,0 +1,6 @@
+{{ $defaults := dict "template" "user-case.md" }}
+{{ if or hugo.IsServer (eq hugo.Environment "development") }}
+  {{/* A local preview may run before the issue template reaches GitHub. */}}
+  {{ $defaults = dict "labels" "user-case" }}
+{{ end }}
+{{ return $defaults }}
