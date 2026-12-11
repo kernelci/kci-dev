@@ -426,21 +426,52 @@ def _parse_issue_date(value, option):
         ) from exc
 
 
-def dashboard_fetch_issue_list(origin, days, use_json, start_date=None, end_date=None):
-    if start_date is not None or end_date is not None:
-        if start_date is None or end_date is None:
-            raise click.UsageError("--start-date and --end-date must be used together")
-        if days is not None:
+def resolve_time_range(
+    days=None,
+    start_date=None,
+    end_date=None,
+    last_week=False,
+    inclusive_end_date=False,
+    now=None,
+):
+    """Return an aware UTC ``(start, end)`` pair for the time range options.
+
+    Exactly one of ``days``, ``last_week`` or the ``start_date``/``end_date``
+    pair may be used; with none of them the range is the last 7 days.
+    ``last_week`` is the previous calendar week, Monday 00:00 to the next
+    Monday 00:00 UTC. With ``inclusive_end_date`` a plain YYYY-MM-DD end date
+    covers that whole day.
+    """
+    now = now or datetime.now(timezone.utc)
+    explicit = start_date is not None or end_date is not None
+    if explicit and (start_date is None or end_date is None):
+        raise click.UsageError("--start-date and --end-date must be used together")
+    if sum((explicit, days is not None, bool(last_week))) > 1:
+        if last_week:
             raise click.UsageError(
-                "An explicit date range cannot be combined with --days"
+                "--last-week cannot be combined with --days or a date range"
             )
+        raise click.UsageError("An explicit date range cannot be combined with --days")
+    if explicit:
         start = _parse_issue_date(start_date, "--start-date")
         end = _parse_issue_date(end_date, "--end-date")
+        if inclusive_end_date and re.fullmatch(r"[0-9-]{10}", end_date):
+            end += timedelta(days=1)
+    elif last_week:
+        this_monday = (now - timedelta(days=now.weekday())).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        start, end = this_monday - timedelta(days=7), this_monday
     else:
-        end = datetime.now(timezone.utc)
+        end = now
         start = end - timedelta(days=7 if days is None else days)
     if start > end:
         raise click.UsageError("The start date cannot be later than the end date")
+    return start, end
+
+
+def dashboard_fetch_issue_list(origin, days, use_json, start_date=None, end_date=None):
+    start, end = resolve_time_range(days, start_date, end_date)
 
     # The issue endpoint uses Unix seconds, not the tree endpoint's date filters.
     # Strings also retain fractional seconds in the dashboard's str | int schema.
