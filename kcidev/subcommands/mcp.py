@@ -7,6 +7,7 @@ import sys
 import click
 
 from kcidev.libs.common import *
+from kcidev.libs.mcp_version import installed_mcp_version, mcp_problem
 
 
 @click.command(
@@ -50,8 +51,8 @@ def mcp(ctx, transport, host, port, log_file):
     try:
         from kcidev.mcp import create_server
         from kcidev.mcp.analytics import analytics_logging, log_event
-    except ImportError:
-        kci_err("MCP support is not installed, install with: pip install kci-dev[mcp]")
+    except ImportError as exc:
+        kci_err(_import_failure_message(exc))
         raise click.Abort()
 
     cfg = ctx.obj.get("CFG") or {}
@@ -88,3 +89,11 @@ async def _stdout_to_stderr(server):
     """
     with contextlib.redirect_stdout(sys.stderr):
         yield {}
+
+
+def _import_failure_message(exc):
+    problem = mcp_problem()
+    if problem:
+        return problem
+    version = installed_mcp_version()
+    return f"MCP support could not be loaded with mcp {version}: {exc}"

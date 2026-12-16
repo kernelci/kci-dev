@@ -15,6 +15,7 @@ depends=(
   'python-gitpython'
   'python-yaml'
   'python-tabulate'
+  'python-packaging'
   'python-matplotlib'
 )
 makedepends=(

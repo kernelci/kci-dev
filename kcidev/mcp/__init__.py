@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from kcidev.libs.mcp_version import require_supported_mcp
+
+require_supported_mcp()
+
 from mcp.server.mcpserver import MCPServer
 
 from kcidev.api import KernelCIClient

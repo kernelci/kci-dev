@@ -29,6 +29,7 @@ jobs:
             python-gitpython \
             python-yaml \
             python-tabulate \
+            python-packaging \
             python-matplotlib \
             namcap
 

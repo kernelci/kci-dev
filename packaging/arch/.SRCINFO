@@ -15,6 +15,7 @@ pkgbase = kci-dev
 	depends = python-gitpython
 	depends = python-yaml
 	depends = python-tabulate
+	depends = python-packaging
 	depends = python-matplotlib
 	optdepends = python-mplcursors: interactive cursor support for plots (AUR)
 	optdepends = bash-completion: bash completion support
