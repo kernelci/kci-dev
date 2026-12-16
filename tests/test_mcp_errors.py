@@ -1,3 +1,4 @@
+import importlib.metadata
 import json
 import os
 import subprocess
@@ -13,11 +14,13 @@ pytest.importorskip("mcp")
 
 import anyio
 import requests
+from click.testing import CliRunner
 from mcp.client import Client
 
 from kcidev.api import KciDevError
 from kcidev.mcp import create_server
 from kcidev.mcp.errors import ToolExecutionError, tool_errors
+from kcidev.subcommands import mcp
 
 
 def test_tool_errors_passes_through_return_value():
@@ -185,3 +188,53 @@ def test_stdio_stdout_carries_only_protocol_messages(tmp_path):
     assert rest == ""
     assert "stray print" in stderr
     assert "stray write" in stderr
+
+
+@pytest.mark.parametrize(
+    "installed,expected",
+    [
+        (None, "MCP support is not installed"),
+        ("1.30.0", "version 1.30.0, but kci-dev needs mcp >=2.2,<3"),
+        ("2.1.1", "version 2.1.1, but kci-dev needs mcp >=2.2,<3"),
+        ("3.0.0", "version 3.0.0, but kci-dev needs mcp >=2.2,<3"),
+        ("2.3.0", "could not be loaded with mcp 2.3.0: No module named 'broken'"),
+    ],
+)
+def test_cli_explains_why_mcp_cannot_be_imported(monkeypatch, installed, expected):
+    def version(name):
+        assert name == "mcp"
+        if installed is None:
+            raise importlib.metadata.PackageNotFoundError(name)
+        return installed
+
+    class BrokenImport:
+        def find_spec(self, name, path=None, target=None):
+            if name == "kcidev.mcp":
+                raise ModuleNotFoundError("No module named 'broken'")
+
+    monkeypatch.setattr("importlib.metadata.version", version)
+    monkeypatch.delitem(sys.modules, "kcidev.mcp")
+    monkeypatch.setattr(sys, "meta_path", [BrokenImport(), *sys.meta_path])
+
+    result = CliRunner().invoke(mcp.mcp, [], obj={})
+    assert result.exit_code == 1
+    assert expected in result.output
+
+
+def test_cli_refuses_an_importable_but_unsupported_mcp(monkeypatch):
+    monkeypatch.setattr("importlib.metadata.version", Mock(return_value="2.1.1"))
+    monkeypatch.delitem(sys.modules, "kcidev.mcp")
+
+    result = CliRunner().invoke(mcp.mcp, ["--transport", "http"], obj={})
+    assert result.exit_code == 1
+    assert "version 2.1.1, but kci-dev needs mcp >=2.2,<3" in result.output
+
+
+def test_python_callers_cannot_import_with_unsupported_mcp(monkeypatch):
+    import importlib
+
+    monkeypatch.setattr("importlib.metadata.version", Mock(return_value="2.1.1"))
+    monkeypatch.delitem(sys.modules, "kcidev.mcp")
+
+    with pytest.raises(ImportError, match="needs mcp >=2.2,<3"):
+        importlib.import_module("kcidev.mcp")
