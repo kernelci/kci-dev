@@ -2,7 +2,7 @@ import json
 import logging
 import os
 import threading
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import pytest
 
@@ -10,9 +10,8 @@ pytest.importorskip("mcp")
 
 import anyio
 from click.testing import CliRunner
-from mcp.shared.memory import (
-    create_connected_server_and_client_session as client_session,
-)
+from mcp.client import Client
+from mcp.server.mcpserver.exceptions import ToolError
 
 from kcidev.mcp import create_server
 from kcidev.mcp.analytics import analytics_logging, log_event, logger
@@ -31,7 +30,7 @@ def test_tool_analytics_covers_success_failure_and_validation(tmp_path):
     path = tmp_path / "analytics.jsonl"
 
     async def run():
-        async with client_session(server._mcp_server) as session:
+        async with Client(server) as session:
             for name, arguments, error in [
                 ("example", {"value": 1}, False),
                 ("example", {"value": 0}, True),
@@ -39,7 +38,7 @@ def test_tool_analytics_covers_success_failure_and_validation(tmp_path):
                 ("missing_tool", {}, True),
             ]:
                 result = await session.call_tool(name, arguments)
-                assert result.isError is error
+                assert result.is_error is error
 
     with analytics_logging(path):
         anyio.run(run)
@@ -121,8 +120,6 @@ def test_default_logging_uses_stderr(capsys):
 @pytest.mark.skipif(os.name == "nt", reason="Unix rename-based log rotation")
 @pytest.mark.parametrize("outcome", ["success", "error", "cancelled"])
 def test_reopen_failure_preserves_tool_outcome(tmp_path, capsys, outcome):
-    from mcp.types import CallToolRequest, CallToolRequestParams
-
     server = create_server()
 
     @server.tool()
@@ -130,27 +127,24 @@ def test_reopen_failure_preserves_tool_outcome(tmp_path, capsys, outcome):
         if outcome == "cancelled":
             await anyio.sleep_forever()
         if outcome == "error":
-            raise ValueError("private tool exception")
+            raise ToolError("private tool exception")
         return "private tool result"
 
     async def run():
-        handler = server._mcp_server.request_handlers[CallToolRequest]
-        request = CallToolRequest(
-            method="tools/call", params=CallToolRequestParams(name="example")
-        )
-        if outcome == "cancelled":
-            with anyio.move_on_after(0.05) as scope:
-                await handler(request)
-            assert scope.cancelled_caught
-        else:
-            result = await handler(request)
-            assert result.root.isError is (outcome == "error")
-            expected = (
-                "private tool result"
-                if outcome == "success"
-                else "private tool exception"
-            )
-            assert expected in result.root.content[0].text
+        async with Client(server) as session:
+            if outcome == "cancelled":
+                with anyio.move_on_after(0.05) as scope:
+                    await session.call_tool("example")
+                assert scope.cancelled_caught
+            else:
+                result = await session.call_tool("example")
+                assert result.is_error is (outcome == "error")
+                expected = (
+                    "private tool result"
+                    if outcome == "success"
+                    else "private tool exception"
+                )
+                assert expected in result.content[0].text
 
     path = tmp_path / "analytics.jsonl"
     with analytics_logging(path):
@@ -247,15 +241,14 @@ def test_logging_tolerates_close_failure(tmp_path, monkeypatch, capsys, tool_fai
 @pytest.mark.parametrize("server_fails", [False, True])
 def test_cli_lifecycle_logging(tmp_path, monkeypatch, transport, server_fails):
     server = Mock()
-    monkeypatch.setattr("kcidev.mcp.create_server", Mock(return_value=server))
+    create = Mock(return_value=server)
+    monkeypatch.setattr("kcidev.mcp.create_server", create)
     failure = RuntimeError("private server failure") if server_fails else None
-    run_stdio = AsyncMock(side_effect=failure)
     server.run.side_effect = failure
-    monkeypatch.setattr(mcp, "_run_stdio", run_stdio)
     path = tmp_path / "analytics.jsonl"
     result = CliRunner().invoke(
         mcp.mcp,
-        ["--transport", transport, "--log-file", str(path)],
+        ["--transport", transport, "--port", "8123", "--log-file", str(path)],
         obj={},
     )
     if server_fails:
@@ -264,11 +257,13 @@ def test_cli_lifecycle_logging(tmp_path, monkeypatch, transport, server_fails):
     else:
         assert result.exit_code == 0, result.output
     if transport == "stdio":
-        run_stdio.assert_awaited_once_with(server)
-        server.run.assert_not_called()
+        server.run.assert_called_once_with(transport="stdio")
+        assert create.call_args.kwargs["lifespan"] is mcp._stdout_to_stderr
     else:
-        server.run.assert_called_once_with(transport="streamable-http")
-        run_stdio.assert_not_awaited()
+        server.run.assert_called_once_with(
+            transport="streamable-http", host="127.0.0.1", port=8123
+        )
+        assert create.call_args.kwargs["lifespan"] is None
     events = [json.loads(line) for line in path.read_text().splitlines()]
     assert [event["event"] for event in events] == ["server_start", "server_stop"]
     assert all(event["transport"] == transport for event in events)
@@ -292,16 +287,10 @@ def test_cancelled_tool_is_logged(tmp_path):
     path = tmp_path / "analytics.jsonl"
 
     async def run():
-        from mcp.types import CallToolRequest, CallToolRequestParams
-
-        handler = server._mcp_server.request_handlers[CallToolRequest]
-        with anyio.move_on_after(0.05) as scope:
-            await handler(
-                CallToolRequest(
-                    method="tools/call", params=CallToolRequestParams(name="waiting")
-                )
-            )
-        assert scope.cancel_called
+        async with Client(server) as session:
+            with anyio.move_on_after(0.05) as scope:
+                await session.call_tool("waiting")
+            assert scope.cancelled_caught
 
     with analytics_logging(path):
         anyio.run(run)
@@ -314,25 +303,15 @@ def test_cancelled_tool_is_logged(tmp_path):
 def test_protocol_cancellation_of_registered_blocking_tool(
     tmp_path, monkeypatch, capsys, logging_fails
 ):
-    from mcp.shared.exceptions import McpError
-    from mcp.types import (
-        CancelledNotification,
-        CancelledNotificationParams,
-        ClientNotification,
-    )
-
     server = create_server({"test": {"api": "https://api.example.org/"}}, "test")
     release = threading.Event()
     path = tmp_path / "analytics.jsonl"
 
     async def run():
         started = anyio.Event()
-        cancelled = anyio.Event()
         logged = anyio.Event()
-        request_ids = []
 
         def get_node(client, node_id):
-            request_ids.append(server.get_context().request_context.request_id)
             anyio.from_thread.run_sync(started.set)
             assert release.wait(timeout=10), "worker was never released"
             return {"id": node_id}
@@ -345,30 +324,22 @@ def test_protocol_cancellation_of_registered_blocking_tool(
         monkeypatch.setattr("kcidev.mcp.analytics.log_event", record)
 
         with anyio.fail_after(10):
-            async with client_session(server._mcp_server) as session:
+            async with Client(server, mode="legacy") as session:
+                call_scope = anyio.CancelScope()
 
                 async def call():
-                    with pytest.raises(McpError, match="cancelled"):
+                    with call_scope:
                         await session.call_tool("get_node", {"node_id": "private-node"})
-                    cancelled.set()
 
                 async with anyio.create_task_group() as tasks:
                     tasks.start_soon(call)
                     try:
                         await started.wait()
-                        await session.send_notification(
-                            ClientNotification(
-                                CancelledNotification(
-                                    method="notifications/cancelled",
-                                    params=CancelledNotificationParams(
-                                        requestId=request_ids[0]
-                                    ),
-                                )
-                            )
-                        )
-                        # The protocol response confirms cancellation reached
-                        # the server while the registered tool is still blocked.
-                        await cancelled.wait()
+                        call_scope.cancel()
+                        # The tool list confirms cancellation reached the
+                        # server while the registered tool is still blocked.
+                        await anyio.wait_all_tasks_blocked()
+                        await session.list_tools()
                         assert not logged.is_set()
                     finally:
                         release.set()
@@ -393,3 +364,30 @@ def test_protocol_cancellation_of_registered_blocking_tool(
     assert event["tool"] == "get_node"
     assert event["instance"] == "test"
     assert "private-node" not in path.read_text()
+
+
+@pytest.mark.parametrize("is_error", [False, True])
+def test_outcome_of_a_result_model_from_later_middleware(tmp_path, is_error):
+    from mcp.types import CallToolResult, TextContent
+
+    server = create_server()
+
+    async def short_circuit(ctx, call_next):
+        if ctx.method == "tools/call":
+            return CallToolResult(
+                content=[TextContent(type="text", text="short")], is_error=is_error
+            )
+        return await call_next(ctx)
+
+    server.middleware.append(short_circuit)
+    path = tmp_path / "analytics.jsonl"
+
+    async def run():
+        async with Client(server) as session:
+            result = await session.call_tool("list_trees")
+            assert result.is_error is is_error
+
+    with analytics_logging(path):
+        anyio.run(run)
+    event = json.loads(path.read_text())
+    assert event["outcome"] == ("error" if is_error else "success")

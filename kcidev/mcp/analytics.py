@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 from logging.handlers import WatchedFileHandler
 
 import anyio
-from mcp.types import CallToolRequest
+from mcp.types import CallToolRequestParams
+from pydantic import ValidationError
 
 logger = logging.getLogger("kcidev.mcp.analytics")
 
@@ -75,22 +76,34 @@ def analytics_logging(path=None):
             _report_io_failure()
 
 
-def instrument_tools(server, instance):
-    # Wrap the protocol handler so schema errors and unknown tools count too.
-    # FastMCP converts tool exceptions to isError results inside this handler.
-    handlers = server._mcp_server.request_handlers
-    call_tool = handlers[CallToolRequest]
+def _is_error(result):
+    if isinstance(result, dict):
+        return bool(result.get("isError"))
+    return bool(getattr(result, "is_error", False))
 
-    async def logged_call(request):
+
+def log_tool_calls(instance):
+    """Return server middleware that logs the outcome of every tool call."""
+
+    async def logged_call(ctx, call_next):
+        if ctx.method != "tools/call":
+            return await call_next(ctx)
+        try:
+            params = CallToolRequestParams.model_validate(
+                ctx.params or {}, by_name=False
+            )
+        except ValidationError:
+            return await call_next(ctx)
+
         started = time.perf_counter()
         call_id = uuid.uuid4().hex
         outcome = "error"
         try:
-            result = await call_tool(request)
+            result = await call_next(ctx)
             # tool_offload shields its worker until completion. Observe any
             # cancellation that arrived while the blocking tool was running.
             await anyio.lowlevel.checkpoint_if_cancelled()
-            outcome = "error" if result.root.isError else "success"
+            outcome = "error" if _is_error(result) else "success"
             return result
         except anyio.get_cancelled_exc_class():
             outcome = "cancelled"
@@ -99,10 +112,10 @@ def instrument_tools(server, instance):
             log_event(
                 "tool_call",
                 call_id=call_id,
-                tool=request.params.name,
+                tool=params.name,
                 instance=instance,
                 outcome=outcome,
                 duration_ms=round((time.perf_counter() - started) * 1000, 3),
             )
 
-    handlers[CallToolRequest] = logged_call
+    return logged_call
