@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("mcp")
 
 import anyio
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp.client import Client
 
 from kcidev.api import KernelCIClient
 from kcidev.libs import dashboard
@@ -23,9 +23,7 @@ TOOLS = ("get_tree_report", *HARDWARE)
 
 def mcp_request(server, method, *args):
     async def request():
-        async with create_connected_server_and_client_session(
-            server._mcp_server
-        ) as session:
+        async with Client(server) as session:
             return await getattr(session, method)(*args)
 
     return anyio.run(request)
@@ -77,8 +75,8 @@ def test_reports_registered_read_only_without_credentials():
         tool.name: tool for tool in mcp_request(create_server(), "list_tools").tools
     }
     for name in TOOLS:
-        assert tools[name].annotations.readOnlyHint is True
-        required = tools[name].inputSchema["required"]
+        assert tools[name].annotations.read_only_hint is True
+        required = tools[name].input_schema["required"]
         assert required == (["giturl", "branch"] if name == TOOLS[0] else ["name"])
 
 
@@ -96,7 +94,7 @@ def test_reports_use_the_bound_client(monkeypatch, name):
     arguments = TREE if name == "get_tree_report" else {"name": "board"}
     for server in (first, second, first):
         result = mcp_request(server, "call_tool", name, arguments)
-        assert result.isError is False
+        assert result.is_error is False
     assert calls[0][0] is calls[2][0]
     assert calls[0][0] is not calls[1][0]
 
@@ -118,7 +116,7 @@ def test_tree_report_preserves_data_and_forwards_filters(http, report, custom):
     result = mcp_request(
         create_server({"dashboard_api": API}), "call_tool", "get_tree_report", args
     )
-    assert result.isError is False
+    assert result.is_error is False
     assert json.loads(result.content[0].text) == original
     assert report == original
     get.assert_called_once()
@@ -163,7 +161,7 @@ def test_hardware_filters_pages_and_preserves_results(http, name):
             "fields": ["id", "status", "absent"],
         },
     )
-    assert result.isError is False
+    assert result.is_error is False
     assert json.loads(result.content[0].text) == {
         key: [{"id": "fail-2", "status": "FAIL"}],
         "total": 4,
@@ -297,7 +295,7 @@ def test_reports_propagate_api_errors_through_mcp(http, name):
         name,
         TREE if name == "get_tree_report" else {"name": "board"},
     )
-    assert result.isError is True
+    assert result.is_error is True
     assert "Report unavailable" in result.content[0].text
 
 
@@ -312,6 +310,6 @@ def test_reports_reject_invalid_arguments_through_mcp(http, name):
     result = mcp_request(
         create_server({"dashboard_api": API}), "call_tool", name, arguments
     )
-    assert result.isError is True
+    assert result.is_error is True
     get.assert_not_called()
     post.assert_not_called()

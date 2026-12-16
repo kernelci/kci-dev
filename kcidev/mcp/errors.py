@@ -5,12 +5,17 @@ from functools import wraps
 
 import click
 import requests
+from mcp.server.mcpserver.exceptions import ToolError
 
 from kcidev.api import KciDevError
 
 
-class ToolExecutionError(Exception):
-    """Raised when a KernelCI API call behind an MCP tool fails."""
+class ToolExecutionError(ToolError):
+    """Raised when a KernelCI API call behind an MCP tool fails.
+
+    The SDK passes the message of a ToolError on to the client and withholds
+    the message of any other exception.
+    """
 
 
 def tool_errors(func):

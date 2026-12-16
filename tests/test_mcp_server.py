@@ -8,9 +8,7 @@ pytest.importorskip("mcp", exc_type=ModuleNotFoundError)
 import anyio
 import anyio.to_thread
 import requests
-from mcp.shared.memory import (
-    create_connected_server_and_client_session as client_session,
-)
+from mcp.client import Client
 
 from kcidev.api import KernelCIClient
 from kcidev.libs import dashboard
@@ -28,7 +26,7 @@ CFG = {
 
 def _list_tools(server):
     async def run():
-        async with client_session(server._mcp_server) as session:
+        async with Client(server) as session:
             result = await session.list_tools()
             return {t.name: t for t in result.tools}
 
@@ -37,7 +35,7 @@ def _list_tools(server):
 
 def _call_tool(server, name, arguments):
     async def run():
-        async with client_session(server._mcp_server) as session:
+        async with Client(server) as session:
             return await session.call_tool(name, arguments)
 
     return anyio.run(run)
@@ -119,12 +117,12 @@ def test_call_tool_success(monkeypatch):
     monkeypatch.setattr(dashboard.kcidev_session, "get", Mock(return_value=response))
 
     result = _call_tool(create_server(), "get_build", {"build_id": "maestro:b1"})
-    assert result.isError is False
+    assert result.is_error is False
     assert "maestro:b1" in result.content[0].text
 
 
 def test_list_trees_schema_preserves_defaults():
-    schema = _list_tools(create_server())["list_trees"].inputSchema
+    schema = _list_tools(create_server())["list_trees"].input_schema
 
     assert schema["properties"]["origin"]["default"] == "maestro"
     assert schema["properties"]["days"]["default"] == 7
@@ -144,7 +142,7 @@ def test_list_trees_protocol_applies_defaults(monkeypatch, arguments, expected):
 
     result = _call_tool(create_server(), "list_trees", arguments)
 
-    assert result.isError is False
+    assert result.is_error is False
     assert [json.loads(item.text) for item in result.content] == [
         {"tree_name": "mainline"}
     ]
@@ -157,7 +155,7 @@ def test_list_trees_protocol_rejects_invalid_type(monkeypatch):
 
     result = _call_tool(create_server(), "list_trees", {"days": "invalid"})
 
-    assert result.isError is True
+    assert result.is_error is True
     get_trees.assert_not_called()
 
 
@@ -189,7 +187,7 @@ def test_call_tool_failure_is_tool_error_not_crash(monkeypatch):
     )
 
     result = _call_tool(create_server(), "get_build", {"build_id": "maestro:b1"})
-    assert result.isError is True
+    assert result.is_error is True
 
 
 def test_get_node_missing_returns_clean_tool_error(monkeypatch):
@@ -202,14 +200,20 @@ def test_get_node_missing_returns_clean_tool_error(monkeypatch):
     )
 
     result = _call_tool(create_server(CFG, "test"), "get_node", {"node_id": "0" * 24})
-    assert result.isError is True
+    assert result.is_error is True
     assert "not found" in result.content[0].text
 
 
 def test_server_reports_kcidev_version():
     from kcidev.libs.common import kcidev_version
 
-    assert create_server()._mcp_server.version == kcidev_version
+    async def run():
+        async with Client(create_server()) as session:
+            return session.server_info
+
+    info = anyio.run(run)
+    assert info.name == "kci-dev"
+    assert info.version == kcidev_version
 
 
 def test_retry_job_calls_pipeline_with_token(monkeypatch):
@@ -221,7 +225,7 @@ def test_retry_job_calls_pipeline_with_token(monkeypatch):
     monkeypatch.setattr(maestro_common.kcidev_session, "post", post)
 
     result = _call_tool(create_server(CFG, "test"), "retry_job", {"node_id": "n1"})
-    assert result.isError is False
+    assert result.is_error is False
     assert post.call_args[0][0] == "https://pipeline.example.org/api/jobretry"
     assert post.call_args.kwargs["headers"]["Authorization"] == "secret"
 
@@ -235,7 +239,7 @@ def test_retry_job_failure_returns_tool_error(monkeypatch):
         Mock(side_effect=requests.exceptions.ConnectionError("no route")),
     )
     result = _call_tool(create_server(CFG, "test"), "retry_job", {"node_id": "n1"})
-    assert result.isError is True
+    assert result.is_error is True
     assert "retry failed" in result.content[0].text
 
 
@@ -254,7 +258,7 @@ def test_list_nodes_projects_fields(monkeypatch):
         "list_nodes",
         {"fields": ["id", "state"]},
     )
-    assert result.isError is False
+    assert result.is_error is False
     assert '"commit_message"' not in result.content[0].text
     assert '"n1"' in result.content[0].text
 
@@ -276,14 +280,14 @@ def _http_error_response(monkeypatch, status, payload):
 def test_get_node_http_error_keeps_api_detail(monkeypatch):
     _http_error_response(monkeypatch, 404, {"detail": "Node not found"})
     result = _call_tool(create_server(CFG, "test"), "get_node", {"node_id": "0" * 24})
-    assert result.isError is True
+    assert result.is_error is True
     assert "404" in result.content[0].text
 
 
 def test_list_nodes_http_error_keeps_api_detail(monkeypatch):
     _http_error_response(monkeypatch, 422, {"detail": "bad filter"})
     result = _call_tool(create_server(CFG, "test"), "list_nodes", {})
-    assert result.isError is True
+    assert result.is_error is True
     assert "422" in result.content[0].text
 
 
@@ -298,14 +302,14 @@ def _no_http(monkeypatch):
 def test_list_nodes_rejects_negative_limit(monkeypatch):
     get = _no_http(monkeypatch)
     result = _call_tool(create_server(CFG, "test"), "list_nodes", {"limit": -1})
-    assert result.isError is True
+    assert result.is_error is True
     get.assert_not_called()
 
 
 def test_list_nodes_rejects_negative_offset(monkeypatch):
     get = _no_http(monkeypatch)
     result = _call_tool(create_server(CFG, "test"), "list_nodes", {"offset": -1})
-    assert result.isError is True
+    assert result.is_error is True
     get.assert_not_called()
 
 
@@ -314,7 +318,7 @@ def test_list_nodes_rejects_filter_without_equals(monkeypatch):
     result = _call_tool(
         create_server(CFG, "test"), "list_nodes", {"filters": ["state done"]}
     )
-    assert result.isError is True
+    assert result.is_error is True
     assert "state done" in result.content[0].text
     get.assert_not_called()
 
@@ -341,7 +345,7 @@ def test_a_slow_tool_does_not_block_a_concurrent_one(monkeypatch):
     outcome = {}
 
     async def run():
-        async with client_session(server._mcp_server) as session:
+        async with Client(server) as session:
 
             async def slow():
                 outcome["slow"] = await session.call_tool("list_trees", {"days": 1})

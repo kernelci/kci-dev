@@ -321,12 +321,10 @@ def test_cli_and_python_reports_match(report_api, tmp_path, method):
 
 def mcp_request(server, method, *args):
     import anyio
-    from mcp.shared.memory import create_connected_server_and_client_session
+    from mcp.client import Client
 
     async def request():
-        async with create_connected_server_and_client_session(
-            server._mcp_server
-        ) as session:
+        async with Client(server) as session:
             return await getattr(session, method)(*args)
 
     return anyio.run(request)
@@ -343,10 +341,10 @@ def test_mcp_reports_are_registered_read_only_and_paginated(report_api, method, 
     tool = next(
         tool for tool in mcp_request(server, "list_tools").tools if tool.name == method
     )
-    assert tool.annotations.readOnlyHint is True
+    assert tool.annotations.read_only_hint is True
     args = {**CHECKOUT, "limit": 1, "fields": ["id"]}
     result = mcp_request(server, "call_tool", method, args)
-    assert result.isError is False
+    assert result.is_error is False
     page = json.loads(result.content[0].text)
     assert page["total"] == (2 if key == "results" else 1)
     assert len(page[key]) == 1
@@ -369,7 +367,7 @@ def test_mcp_rejects_bad_pagination_without_queries(report_api, method):
         method,
         {**CHECKOUT, "limit": -1},
     )
-    assert result.isError is True
+    assert result.is_error is True
     assert report_api["calls"] == []
 
 
@@ -388,5 +386,5 @@ def test_mcp_failed_evidence_is_an_error(report_api, method, path):
     result = mcp_request(
         create_server({"dashboard_api": API}), "call_tool", method, CHECKOUT
     )
-    assert result.isError is True
+    assert result.is_error is True
     assert "database unavailable" in result.content[0].text
