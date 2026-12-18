@@ -17,6 +17,9 @@ MCP support is an optional extra:
 pip install kci-dev[mcp]
 ```
 
+This installs version 2 of the [MCP Python SDK](https://pypi.org/project/mcp/)
+(`mcp>=2.2,<3.0`). The server does not run with version 1.
+
 Read-only dashboard query tools (trees, builds, boots, tests, logs,
 hardware, known issues) are always available and need no configuration.
 Maestro

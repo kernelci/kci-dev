@@ -1,11 +1,26 @@
+import importlib.metadata
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from unittest.mock import Mock
+
 import click
 import pytest
 
 pytest.importorskip("mcp")
 
+import anyio
 import requests
+from click.testing import CliRunner
+from mcp.client import Client
 
+from kcidev.api import KciDevError
+from kcidev.mcp import create_server
 from kcidev.mcp.errors import ToolExecutionError, tool_errors
+from kcidev.subcommands import mcp
 
 
 def test_tool_errors_passes_through_return_value():
@@ -73,32 +88,153 @@ def test_tool_errors_converts_kcidev_error():
         fail()
 
 
-def test_stdio_run_redirects_stdout_only_after_the_transport_takes_it(monkeypatch):
-    import contextlib
-    import sys
-    from unittest.mock import Mock
+def test_tool_errors_leaves_unexpected_errors_alone():
+    @tool_errors
+    def fail():
+        raise KeyError("missing field")
 
-    import anyio
+    with pytest.raises(KeyError):
+        fail()
 
-    from kcidev.subcommands import mcp as mcp_cmd
 
-    seen = {}
+def _call_failing_get_build(monkeypatch, error):
+    monkeypatch.setattr("kcidev.api.KernelCIClient.get_build", Mock(side_effect=error))
 
-    @contextlib.asynccontextmanager
-    async def fake_stdio_server():
-        seen["at_capture"] = sys.stdout
-        yield (None, None)
+    async def run():
+        async with Client(create_server()) as session:
+            return await session.call_tool("get_build", {"build_id": "maestro:b1"})
 
-    monkeypatch.setattr("mcp.server.stdio.stdio_server", fake_stdio_server)
+    return anyio.run(run)
 
-    async def fake_run(read_stream, write_stream, options):
-        seen["during_run"] = sys.stdout
 
-    server = Mock()
-    server._mcp_server.run = fake_run
-    server._mcp_server.create_initialization_options = Mock(return_value={})
+@pytest.mark.parametrize(
+    "error",
+    [
+        KciDevError("why it failed"),
+        requests.exceptions.ConnectionError("why it failed"),
+    ],
+)
+def test_client_sees_the_tool_error_message(monkeypatch, error):
+    result = _call_failing_get_build(monkeypatch, error)
+    assert result.is_error is True
+    assert "why it failed" in result.content[0].text
 
-    anyio.run(mcp_cmd._run_stdio, server)
 
-    assert seen["at_capture"] is not sys.stderr
-    assert seen["during_run"] is sys.stderr
+def test_client_does_not_see_unexpected_error_details(monkeypatch):
+    result = _call_failing_get_build(monkeypatch, KeyError("private detail"))
+    assert result.is_error is True
+    assert result.content[0].text == "Error executing tool get_build"
+
+
+STRAY_OUTPUT_SERVER = """
+import os
+from kcidev.api import KernelCIClient
+from kcidev.main import get_cli
+
+def get_build(self, build_id):
+    print("stray print", end="")
+    os.write(1, b"stray write")
+    return {"id": build_id}
+
+KernelCIClient.get_build = get_build
+get_cli()(["mcp"])
+"""
+
+
+def test_stdio_stdout_carries_only_protocol_messages(tmp_path):
+    messages = [
+        {
+            "id": 0,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "0"},
+            },
+        },
+        {"method": "notifications/initialized"},
+        {
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "get_build", "arguments": {"build_id": "maestro:b1"}},
+        },
+    ]
+    env = {
+        **os.environ,
+        "HOME": str(tmp_path),
+        "PYTHONPATH": str(Path(__file__).parents[1]),
+    }
+    with subprocess.Popen(
+        [sys.executable, "-c", STRAY_OUTPUT_SERVER],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=tmp_path,
+        env=env,
+        text=True,
+    ) as process:
+        timer = threading.Timer(60, process.kill)
+        timer.start()
+        try:
+            for message in messages:
+                process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+            process.stdin.flush()
+            lines = [process.stdout.readline() for _ in range(2)]
+            rest, stderr = process.communicate()
+        finally:
+            timer.cancel()
+
+    assert [json.loads(line)["id"] for line in lines] == [0, 1]
+    assert rest == ""
+    assert "stray print" in stderr
+    assert "stray write" in stderr
+
+
+@pytest.mark.parametrize(
+    "installed,expected",
+    [
+        (None, "MCP support is not installed"),
+        ("1.30.0", "version 1.30.0, but kci-dev needs mcp >=2.2,<3"),
+        ("2.1.1", "version 2.1.1, but kci-dev needs mcp >=2.2,<3"),
+        ("3.0.0", "version 3.0.0, but kci-dev needs mcp >=2.2,<3"),
+        ("2.3.0", "could not be loaded with mcp 2.3.0: No module named 'broken'"),
+    ],
+)
+def test_cli_explains_why_mcp_cannot_be_imported(monkeypatch, installed, expected):
+    def version(name):
+        assert name == "mcp"
+        if installed is None:
+            raise importlib.metadata.PackageNotFoundError(name)
+        return installed
+
+    class BrokenImport:
+        def find_spec(self, name, path=None, target=None):
+            if name == "kcidev.mcp":
+                raise ModuleNotFoundError("No module named 'broken'")
+
+    monkeypatch.setattr("importlib.metadata.version", version)
+    monkeypatch.delitem(sys.modules, "kcidev.mcp")
+    monkeypatch.setattr(sys, "meta_path", [BrokenImport(), *sys.meta_path])
+
+    result = CliRunner().invoke(mcp.mcp, [], obj={})
+    assert result.exit_code == 1
+    assert expected in result.output
+
+
+def test_cli_refuses_an_importable_but_unsupported_mcp(monkeypatch):
+    monkeypatch.setattr("importlib.metadata.version", Mock(return_value="2.1.1"))
+    monkeypatch.delitem(sys.modules, "kcidev.mcp")
+
+    result = CliRunner().invoke(mcp.mcp, ["--transport", "http"], obj={})
+    assert result.exit_code == 1
+    assert "version 2.1.1, but kci-dev needs mcp >=2.2,<3" in result.output
+
+
+def test_python_callers_cannot_import_with_unsupported_mcp(monkeypatch):
+    import importlib
+
+    monkeypatch.setattr("importlib.metadata.version", Mock(return_value="2.1.1"))
+    monkeypatch.delitem(sys.modules, "kcidev.mcp")
+
+    with pytest.raises(ImportError, match="needs mcp >=2.2,<3"):
+        importlib.import_module("kcidev.mcp")

@@ -7,6 +7,11 @@ import sys
 import click
 
 from kcidev.libs.common import *
+from kcidev.libs.mcp_version import (
+    installed_mcp_version,
+    is_supported_mcp_version,
+    unsupported_mcp_version_message,
+)
 
 
 @click.command(
@@ -50,8 +55,8 @@ def mcp(ctx, transport, host, port, log_file):
     try:
         from kcidev.mcp import create_server
         from kcidev.mcp.analytics import analytics_logging, log_event
-    except ImportError:
-        kci_err("MCP support is not installed, install with: pip install kci-dev[mcp]")
+    except ImportError as exc:
+        kci_err(_import_failure_message(exc))
         raise click.Abort()
 
     cfg = ctx.obj.get("CFG") or {}
@@ -59,8 +64,9 @@ def mcp(ctx, transport, host, port, log_file):
     if instance and instance not in cfg:
         kci_err(f"Instance {instance} not found in config")
         raise click.Abort()
-    server = create_server(cfg, instance, host=host, port=port)
-    import anyio
+    server = create_server(
+        cfg, instance, lifespan=_stdout_to_stderr if transport == "stdio" else None
+    )
 
     with contextlib.ExitStack() as stack:
         try:
@@ -70,21 +76,29 @@ def mcp(ctx, transport, host, port, log_file):
         log_event("server_start", transport=transport, instance=instance)
         try:
             if transport == "stdio":
-                anyio.run(_run_stdio, server)
+                server.run(transport="stdio")
             else:
                 with contextlib.redirect_stdout(sys.stderr):
-                    server.run(transport="streamable-http")
+                    server.run(transport="streamable-http", host=host, port=port)
         finally:
             log_event("server_stop", transport=transport, instance=instance)
 
 
-async def _run_stdio(server):
-    from mcp.server.stdio import stdio_server
+@contextlib.asynccontextmanager
+async def _stdout_to_stderr(server):
+    """Send stray prints to stderr while the stdio transport owns stdout.
 
-    async with stdio_server() as (read_stream, write_stream):
-        with contextlib.redirect_stdout(sys.stderr):
-            await server._mcp_server.run(
-                read_stream,
-                write_stream,
-                server._mcp_server.create_initialization_options(),
-            )
+    The transport picks up sys.stdout when it starts, so this has to run as
+    the server lifespan, which begins after that, and not around server.run().
+    """
+    with contextlib.redirect_stdout(sys.stderr):
+        yield {}
+
+
+def _import_failure_message(exc):
+    version = installed_mcp_version()
+    if version is None:
+        return "MCP support is not installed, install with: pip install 'kci-dev[mcp]'"
+    if not is_supported_mcp_version(version):
+        return unsupported_mcp_version_message(version)
+    return f"MCP support could not be loaded with mcp {version}: {exc}"
