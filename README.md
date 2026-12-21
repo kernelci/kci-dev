@@ -268,6 +268,8 @@ MCP support is an optional extra:
 pip install kci-dev[mcp]
 ```
 
+It needs version 2 of the `mcp` package; version 1 is not supported.
+
 MCP is an open protocol, so the server works with any MCP-capable client:
 Claude Code, Gemini CLI, VS Code Copilot, Cursor, or your own agent built on
 an MCP SDK. Run it over stdio and register it with your client, for example
