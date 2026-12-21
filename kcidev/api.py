@@ -46,6 +46,7 @@ from kcidev.libs.dashboard import (
     dashboard_fetch_tree_list,
     dashboard_fetch_tree_report,
     resolve_dashboard_api,
+    resolve_time_range,
 )
 from kcidev.libs.git_repo import get_folder_repository
 from kcidev.libs.kcidb import (
@@ -56,6 +57,12 @@ from kcidev.libs.kcidb import (
     generate_checkout_id,
     resolve_kcidb_config,
     submit_to_kcidb,
+)
+from kcidev.libs.lab import (
+    MAESTRO_API_DEFAULT,
+    discover_labs,
+    fetch_all_lab_reports,
+    fetch_lab_report,
 )
 from kcidev.libs.maestro_common import (
     maestro_get_node,
@@ -1173,6 +1180,148 @@ class KernelCIClient:
             offset,
             filters or [],
             True,
+        )
+
+    def _lab_api_and_range(self, api_url, days, start_date, end_date, last_week):
+        url = (
+            api_url
+            or ((self.cfg or {}).get(self.instance) or {}).get("api")
+            or MAESTRO_API_DEFAULT
+        )
+        start, end = _as_library_error(
+            "Invalid lab report range",
+            resolve_time_range,
+            days,
+            start_date,
+            end_date,
+            last_week,
+            inclusive_end_date=True,
+        )
+        return url, start, end
+
+    def _dashboard_base(self):
+        return urlparse(self.dashboard_api)._replace(path="").geturl()
+
+    def get_lab_report(
+        self,
+        lab,
+        days=None,
+        *,
+        start_date=None,
+        end_date=None,
+        last_week=False,
+        tree=None,
+        branch=None,
+        platform=None,
+        arch=None,
+        full=None,
+        max_failures=20,
+        api_url=None,
+        progress=False,
+    ):
+        """Report what a Maestro lab (runtime) tested over a time range.
+
+        The range is the last ``days`` days (default 7), the previous calendar
+        week with ``last_week``, or ``start_date`` to ``end_date`` (a plain
+        YYYY-MM-DD end date includes that day). Returns the same dictionary
+        as ``kci-dev results lab --json``. The Maestro API is ``api_url``,
+        else the instance ``api`` setting, else production.
+        """
+        url, start, end = self._lab_api_and_range(
+            api_url, days, start_date, end_date, last_week
+        )
+        return _as_library_error(
+            "Lab report request failed",
+            fetch_lab_report,
+            url,
+            lab,
+            start,
+            end,
+            tree=tree,
+            branch=branch,
+            platform=platform,
+            arch=arch,
+            full=full,
+            max_failures=max_failures,
+            progress=progress,
+            dashboard_url=self._dashboard_base(),
+        )
+
+    def get_lab_names(
+        self,
+        days=None,
+        *,
+        start_date=None,
+        end_date=None,
+        last_week=False,
+        tree=None,
+        branch=None,
+        platform=None,
+        arch=None,
+        count=False,
+        api_url=None,
+        progress=False,
+    ):
+        """List the labs with jobs in a time range, as ``results labs --json``.
+
+        Returns ``[{"lab": name, "jobs": count or None}]``. The range and API
+        work as in :meth:`get_lab_report`.
+        """
+        url, start, end = self._lab_api_and_range(
+            api_url, days, start_date, end_date, last_week
+        )
+        return _as_library_error(
+            "Lab list request failed",
+            discover_labs,
+            url,
+            start,
+            end,
+            tree=tree,
+            branch=branch,
+            platform=platform,
+            arch=arch,
+            count=count,
+            progress=progress,
+        )
+
+    def get_all_lab_reports(
+        self,
+        days=None,
+        *,
+        start_date=None,
+        end_date=None,
+        last_week=False,
+        exclude=(),
+        tree=None,
+        branch=None,
+        platform=None,
+        arch=None,
+        full=None,
+        max_failures=20,
+        api_url=None,
+        progress=False,
+    ):
+        """Report every lab with jobs in a time range, as ``results lab
+        --all-labs --json``: ``{"range", "labs", "skipped", "errors"}``.
+        """
+        url, start, end = self._lab_api_and_range(
+            api_url, days, start_date, end_date, last_week
+        )
+        return _as_library_error(
+            "Lab reports request failed",
+            fetch_all_lab_reports,
+            url,
+            start,
+            end,
+            exclude=exclude,
+            tree=tree,
+            branch=branch,
+            platform=platform,
+            arch=arch,
+            full=full,
+            max_failures=max_failures,
+            progress=progress,
+            dashboard_url=self._dashboard_base(),
         )
 
     def retry_job(self, node_id, pipeline_url=None, token=None):

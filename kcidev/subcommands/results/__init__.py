@@ -28,6 +28,7 @@ from kcidev.libs.dashboard import (
 from kcidev.libs.git_repo import get_tree_name, set_giturl_branch_commit
 from kcidev.libs.regression import CATEGORIES
 from kcidev.subcommands.results.hardware import hardware
+from kcidev.subcommands.results.lab import lab, labs
 from kcidev.subcommands.results.options import (
     builds_and_tests_options,
     common_options,
@@ -69,8 +70,11 @@ Examples:
   kci-dev results tests --status fail --arch x86_64
   # Display KCIDB issues
   kci-dev results issues list
+  # Report what a lab tested last week, or every lab
+  kci-dev results lab --name lava-collabora --last-week
+  kci-dev results lab --all-labs --last-week --summary-only
 """,
-    commands={"hardware": hardware},
+    commands={"hardware": hardware, "lab": lab, "labs": labs},
     invoke_without_command=True,
 )
 @click.pass_context

@@ -107,7 +107,7 @@ def maestro_get_node(url, nodeid):
     return node_data
 
 
-def maestro_get_nodes(url, limit, offset, filter, paginate):
+def maestro_get_nodes(url, limit, offset, filter, paginate, timeout=30):
     headers = {
         "Content-Type": "application/json; charset=utf-8",
     }
@@ -126,7 +126,9 @@ def maestro_get_nodes(url, limit, offset, filter, paginate):
     maestro_print_api_call(url)
 
     try:
-        response = kcidev_session.get(url, headers=headers, params=params, timeout=30)
+        response = kcidev_session.get(
+            url, headers=headers, params=params, timeout=timeout
+        )
         logging.debug(f"Nodes request status: {response.status_code}")
         response.raise_for_status()
     except requests.exceptions.HTTPError as ex:
@@ -139,6 +141,27 @@ def maestro_get_nodes(url, limit, offset, filter, paginate):
     nodes_data = response.json()
     logging.info(f"Retrieved {len(nodes_data)} nodes")
     return nodes_data
+
+
+def maestro_count_nodes(url, filter, timeout=120):
+    """Return the number of nodes matching 'field=value' filters."""
+    url = _api_url(url, "latest/count")
+    params = [tuple(f.split("=", 1)) for f in filter]
+    logging.debug(f"Count filters: {filter}")
+    maestro_print_api_call(url)
+
+    try:
+        response = kcidev_session.get(url, params=params, timeout=timeout)
+        logging.debug(f"Count request status: {response.status_code}")
+        response.raise_for_status()
+    except requests.exceptions.HTTPError as ex:
+        logging.error(f"HTTP error counting nodes: {ex}")
+        raise MaestroApiError(maestro_api_error_message(ex.response)) from ex
+    except Exception as ex:
+        logging.error(f"Unexpected error counting nodes: {ex}")
+        raise MaestroApiError(str(ex)) from ex
+
+    return int(response.json())
 
 
 def maestro_check_node(node, root_node="checkout"):
