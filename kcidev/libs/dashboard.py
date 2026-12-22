@@ -107,9 +107,16 @@ def _dashboard_request(func):
                         kci_err(f"Failed after {max_retries} retries with 500 error.")
                         raise click.Abort()
 
-                r.raise_for_status()
-
-                data = r.json()
+                # 404 + {"error": ...} is a missing resource, same as today's 200.
+                data = None
+                if r.status_code == 404:
+                    try:
+                        data = r.json()
+                    except ValueError:
+                        pass
+                if not isinstance(data, dict) or "error" not in data:
+                    r.raise_for_status()
+                    data = r.json()
                 logging.debug(f"Response data size: {len(json.dumps(data))} bytes")
 
                 if not isinstance(data, (dict, list)):

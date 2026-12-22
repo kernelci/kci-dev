@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 import click
 import pytest
+import requests
 from click.testing import CliRunner
 
 from kcidev.libs import dashboard
@@ -314,6 +315,39 @@ def test_other_dashboard_errors_are_passed_through_unchanged(monkeypatch):
         dashboard.dashboard_api_fetch("build/x", {}, False)
 
     assert excinfo.value.message == "Build not found"
+
+
+def test_not_found_with_error_body_uses_the_same_error(monkeypatch):
+    response = Mock(status_code=404)
+    response.json.return_value = {"error": "Build not found", "resource": "build"}
+    response.raise_for_status.side_effect = requests.HTTPError("404")
+    monkeypatch.setattr(dashboard.kcidev_session, "get", Mock(return_value=response))
+
+    with pytest.raises(click.ClickException) as excinfo:
+        dashboard.dashboard_api_fetch("build/x", {}, False)
+
+    assert excinfo.value.message == "Build not found"
+
+
+@pytest.mark.parametrize(
+    "status, body",
+    [
+        (404, ValueError("not json")),
+        (404, {"detail": "Not found."}),
+        (400, {"error": "Invalid parameter"}),
+    ],
+)
+def test_other_failures_still_abort(monkeypatch, status, body):
+    response = Mock(status_code=status)
+    if isinstance(body, Exception):
+        response.json.side_effect = body
+    else:
+        response.json.return_value = body
+    response.raise_for_status.side_effect = requests.HTTPError(str(status))
+    monkeypatch.setattr(dashboard.kcidev_session, "get", Mock(return_value=response))
+
+    with pytest.raises(click.Abort):
+        dashboard.dashboard_api_fetch("no/such/route", {}, False)
 
 
 def _issue_collection_get(monkeypatch):
